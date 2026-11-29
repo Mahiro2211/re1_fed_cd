@@ -9,7 +9,7 @@ from utils import transforms as tr
 
 def get_loaders(opt) -> list[torch.utils.data.DataLoader]:
     train_dataset = CDDloader(opt, "train", aug=True)
-    val_dataset = CDDloader(opt, "val", aug=False)
+    test_dataset = CDDloader(opt, "test", aug=False)
     train_loader = torch.utils.data.DataLoader(
         train_dataset,
         batch_size=opt.batch_size,
@@ -19,8 +19,8 @@ def get_loaders(opt) -> list[torch.utils.data.DataLoader]:
         worker_init_fn=seed_worker,
         generator=make_generator(),
     )
-    val_loader = torch.utils.data.DataLoader(
-        val_dataset,
+    test_loader = torch.utils.data.DataLoader(
+        test_dataset,
         batch_size=opt.batch_size,
         shuffle=False,
         num_workers=opt.num_workers,
@@ -28,7 +28,7 @@ def get_loaders(opt) -> list[torch.utils.data.DataLoader]:
         worker_init_fn=seed_worker,
         generator=make_generator(),
     )
-    return train_loader, val_loader
+    return train_loader, test_loader
 
 
 def get_eval_loaders(opt):
