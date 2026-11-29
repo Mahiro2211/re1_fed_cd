@@ -45,6 +45,9 @@ dmypy.json
 .ruff_cache/
 .cache/
 
+# ────────────────────── WorkBuddy local metadata ──────────────────────
+.workbuddy/
+
 # ────────────────────── Jupyter ──────────────────────
 .ipynb_checkpoints/
 */.ipynb_checkpoints/
