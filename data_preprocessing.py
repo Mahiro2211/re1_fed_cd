@@ -23,3 +23,19 @@ def get_loaders(
     target_ds_loader_list = [torch.utils.data.DataLoader(ds, batch_size=opt.batch_size, shuffle=False) for ds in target_ds_list]
 
     return [source_ds_loader_list, target_ds_loader_list], client_lens
+
+def get_centralized_loaders(
+    opt: argparse.Namespace
+) :
+    source_ds_list = [CDDloader(opt, dataset, phase="train", aug=True) for dataset in opt.source_ds]
+    for index, i in enumerate(source_ds_list):
+        print(f"{index} th source dataset: lens: {len(i)}")
+    target_ds_list = [CDDloader(opt, opt.target_ds, phase="test", aug=False)]
+
+    centralized_source_ds = torch.utils.data.ConcatDataset(source_ds_list)
+
+    source_ds_loader = torch.utils.data.DataLoader(centralized_source_ds, batch_size=opt.batch_size, shuffle=True)
+    target_ds_loader = torch.utils.data.DataLoader(target_ds_list[0], batch_size=opt.batch_size, shuffle=False)
+
+    print(f"ConcatDataset lens: {len(centralized_source_ds)}")
+    return [source_ds_loader, target_ds_loader]
