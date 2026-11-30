@@ -46,7 +46,7 @@ def _train_fedavg(opt, logger):
             # Simulate training on the client
             local_model = copy.deepcopy(model)
             local_model.train()
-            optimizer = torch.optim.SGD(local_model.parameters(), lr=opt.lr, momentum=opt.momentum)
+            optimizer = torch.optim.SGD(local_model.parameters(), lr=opt.lr,)
             scaler = new_scaler(amp_cfg)
             for _ in range(opt.local_epochs):
                 for im1, im2, label, _, name in client_loader:

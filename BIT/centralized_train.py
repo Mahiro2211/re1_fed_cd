@@ -35,17 +35,16 @@ def  _train_centralized(opt, logger):
         getattr(opt, "amp_dtype", "float16"),
         logger,
     )
+    optimizer = torch.optim.AdamW(model.parameters(), lr=opt.lr)
 
     # training loop
     for epoch in range(1, opt.epochs + 1):
         logger.info(f"Epoch {epoch}/{opt.epochs}")
-        optimizer = torch.optim.AdamW(model.parameters(), lr=opt.lr)
         scaler = new_scaler(amp_cfg)
         for im1, im2, label, _, name in source_laoder:
             im1, im2, label = im1.to(opt.device, non_blocking=True),\
                     im2.to(opt.device, non_blocking=True), label.to(opt.device, non_blocking=True)
             label = label.to(torch.long)
-            print(im1.shape)
             optimizer.zero_grad(set_to_none=True)
             with autocast_context(amp_cfg):
                 output = model(im1, im2)
@@ -79,14 +78,14 @@ from losses.dice import DiceLoss
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='CD training config')
 
-    parser.add_argument('--source_ds',   nargs='+',  default=['levircd_mini', 'whucd_mini'])
+    parser.add_argument('--source_ds',   nargs='+',  default=['clcd_mini',])
     parser.add_argument('--target_ds',   type=str,   default='clcd_mini')
     parser.add_argument('--batch_size',  type=int,   default=4)
     parser.add_argument('--data_root',   type=str,   default='/Users/douhuanmin/dataset/')
     parser.add_argument('--dual_label',  type=str2bool, default=False)
     parser.add_argument('--epochs',      type=int,   default=2)
     parser.add_argument('--device',      type=str,   default='cuda:0' if torch.cuda.is_available() else 'cpu')
-    parser.add_argument('--lr',          type=float, default=0.001)
+    parser.add_argument('--lr',          type=float, default=0.0001)
     parser.add_argument('--momentum',    type=float, default=0.9)
     parser.add_argument('--num_workers', type=int,   default=0)
     parser.add_argument('--seed',        type=int,   default=42)
