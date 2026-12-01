@@ -119,7 +119,7 @@ def evaluate_model(model, opt, target_loader, amp_cfg=None):
             im1, im2, label = im1.to(opt.device), im2.to(opt.device), label.to(opt.device)
             label = label.to(torch.long)
             with autocast_context(amp_cfg):
-                output = model(im1, im2)
+                output, diff1, diff2, diff3, diff4 = model(im1, im2)
             _, predicted = torch.max(output.data, 1)
             n_pixels += label.numel()
             if label.numel():
