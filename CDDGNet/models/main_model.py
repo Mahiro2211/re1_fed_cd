@@ -4,10 +4,10 @@ from types import SimpleNamespace
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from models.backbone.resnet18 import SiameseWaveletResNet18
-from models.backbone.changerwkv import SiameseVRWKV
-from models.head.FCN import FCNHead
-from models.neck.FPN import FPNNeck
+from CDDGNet.models.backbone.resnet18 import SiameseWaveletResNet18
+from CDDGNet.models.backbone.changerwkv import SiameseVRWKV
+from CDDGNet.models.head.FCN import FCNHead
+from CDDGNet.models.neck.FPN import FPNNeck
 
 from collections import OrderedDict
 

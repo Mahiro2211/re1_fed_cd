@@ -1,8 +1,8 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from models.block.FA import FrequencyAttentionModule
-from models.block.Base import BottleneckConvRelu
+from CDDGNet.models.block.FA import FrequencyAttentionModule
+from CDDGNet.models.block.Base import BottleneckConvRelu
 
 
 class DWTC(nn.Module):

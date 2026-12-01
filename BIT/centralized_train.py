@@ -7,6 +7,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from models.bit_cd import build_bit_cd_model
+from utils.common import CosOneCycle
 from data_preprocessing import get_centralized_loaders
 import torch
 import numpy as np
@@ -35,23 +36,40 @@ def  _train_centralized(opt, logger):
         getattr(opt, "amp_dtype", "float16"),
         logger,
     )
-    optimizer = torch.optim.AdamW(model.parameters(), lr=opt.lr)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=opt.lr, weight_decay=opt.weight_decay)
+    if opt.scheduler == "cosine":
+        # Ours recipe: per-epoch CosOneCycle without warmup (up_rate=0)
+        scheduler = CosOneCycle(optimizer, max_lr=opt.lr, epochs=opt.epochs, up_rate=0)
+    else:
+        scheduler = None
+    # Gradient accumulation: step once accumulate_iter batches are gathered so the
+    # effective batch size reaches eff_batch (Ours: 64) regardless of --batch_size.
+    accumulate_iter = max(round(opt.eff_batch / opt.batch_size), 1)
+    logger.info(f"accumulate_iter={accumulate_iter} (eff_batch={opt.eff_batch}, batch_size={opt.batch_size})")
 
     # training loop
+    scaler = new_scaler(amp_cfg)
+    optimizer.zero_grad(set_to_none=True)
     for epoch in range(1, opt.epochs + 1):
         logger.info(f"Epoch {epoch}/{opt.epochs}")
-        scaler = new_scaler(amp_cfg)
-        for im1, im2, label, _, name in source_laoder:
+        for i, (im1, im2, label, _, name) in enumerate(source_laoder):
             im1, im2, label = im1.to(opt.device, non_blocking=True),\
                     im2.to(opt.device, non_blocking=True), label.to(opt.device, non_blocking=True)
             label = label.to(torch.long)
-            optimizer.zero_grad(set_to_none=True)
             with autocast_context(amp_cfg):
                 output = model(im1, im2)
                 loss = bceLoss(output, label) + diceLoss(output, label)
             scaler.scale(loss).backward()
+            if ((i + 1) % accumulate_iter) == 0:
+                scaler.step(optimizer)
+                scaler.update()
+                optimizer.zero_grad(set_to_none=True)
+        if len(source_laoder) % accumulate_iter != 0:
             scaler.step(optimizer)
             scaler.update()
+            optimizer.zero_grad(set_to_none=True)
+        if scheduler is not None:
+            scheduler.step()
         if epoch % opt.interval == 0 or epoch == opt.epochs:
             metrics = evaluate_model(model, opt, target_loader, amp_cfg=amp_cfg)
             logger.log_metrics(epoch, metrics)
@@ -85,7 +103,14 @@ if __name__ == '__main__':
     parser.add_argument('--dual_label',  type=str2bool, default=False)
     parser.add_argument('--epochs',      type=int,   default=2)
     parser.add_argument('--device',      type=str,   default='cuda:0' if torch.cuda.is_available() else 'cpu')
-    parser.add_argument('--lr',          type=float, default=0.0001)
+    parser.add_argument('--lr',          type=float, default=0.001)
+    parser.add_argument('--weight-decay', type=float, default=0.01)
+    parser.add_argument('--scheduler',   type=str,   default='cosine', choices=['cosine', 'none'],
+                        help='per-epoch CosOneCycle (Ours recipe) or constant lr')
+    parser.add_argument('--eff-batch',   type=int,   default=64,
+                        help='gradient accumulation target total batch size (Ours: 64)')
+    parser.add_argument('--no-norm-stats', action='store_true',
+                        help='disable per-run dataset normalization; inputs stay in [0,1]')
     parser.add_argument('--momentum',    type=float, default=0.9)
     parser.add_argument('--num_workers', type=int,   default=0)
     parser.add_argument('--seed',        type=int,   default=42)

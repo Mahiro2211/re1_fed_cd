@@ -1,6 +1,6 @@
 import torch.nn as nn
 
-from models.block.Base import Conv3Relu
+from CDDGNet.models.block.Base import Conv3Relu
 
 
 class FCNHead(nn.Module):

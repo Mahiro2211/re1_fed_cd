@@ -2,8 +2,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from models.block.FA import FrequencyAttentionModule
-from models.block.torch_wavelets import DWT_2D, IDWT_2D
+from CDDGNet.models.block.FA import FrequencyAttentionModule
+from CDDGNet.models.block.torch_wavelets import DWT_2D, IDWT_2D
 
 
 class CFAM(nn.Module):

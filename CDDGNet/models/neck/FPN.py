@@ -2,11 +2,11 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from models.block.Base import BottleneckConvRelu, Conv3Relu
-from models.block.Drop import DropBlock
-from models.block.Field import ASPP4
-from models.block.dwtc import DWTC
-from models.block.torch_wavelets import DWT_2D, IDWT_2D
+from CDDGNet.models.block.Base import BottleneckConvRelu, Conv3Relu
+from CDDGNet.models.block.Drop import DropBlock
+from CDDGNet.models.block.Field import ASPP4
+from CDDGNet.models.block.dwtc import DWTC
+from CDDGNet.models.block.torch_wavelets import DWT_2D, IDWT_2D
 
 
 class SiameseTopDownDecoder(nn.Module):
