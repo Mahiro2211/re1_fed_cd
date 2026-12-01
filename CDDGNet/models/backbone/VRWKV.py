@@ -30,17 +30,15 @@ except ModuleNotFoundError:
     from timm.models.layers import DropPath, create_act_layer, trunc_normal_
     from timm.models.layers.activations import *
 
-try:
-    inplace = True
-    T_MAX = 1024
-    _CUDA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cuda")
-    wkv_cuda = load(name="vrwkv_wkv",
-                    sources=[os.path.join(_CUDA_DIR, "wkv_op.cpp"),
-                            os.path.join(_CUDA_DIR, "wkv_cuda.cu")], verbose=True,
-                    extra_cuda_cflags=['-res-usage', '--maxrregcount 60', '--use_fast_math', '-O3',
-                                    '-Xptxas -O3', f'-DTmax={T_MAX}'])
-except:
-    pass
+inplace = True
+T_MAX = 1024
+_CUDA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cuda")
+wkv_cuda = load(name="vrwkv_wkv",
+                sources=[os.path.join(_CUDA_DIR, "wkv_op.cpp"),
+                         os.path.join(_CUDA_DIR, "wkv_cuda.cu")], verbose=True,
+                extra_cuda_cflags=['-res-usage', '--maxrregcount 60', '--use_fast_math', '-O3',
+                                   '-Xptxas -O3', f'-DTmax={T_MAX}'])
+
 
 class WKV(torch.autograd.Function):
     @staticmethod

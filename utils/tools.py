@@ -119,7 +119,7 @@ def evaluate_model(model, opt, target_loader, amp_cfg=None):
             im1, im2, label = im1.to(opt.device), im2.to(opt.device), label.to(opt.device)
             label = label.to(torch.long)
             with autocast_context(amp_cfg):
-                if opt.backbone == 'siamese_wavelet_resnet18': # CDDGNet(AAAI 2026)
+                if opt.backbone == 'siamese_wavelet_resnet18' or opt.backbone == 'changerwkv': # CDDGNet(AAAI 2026)
                     output, diff1, diff2, diff3, diff4 = model(im1, im2)
                 else:
                     output = model(im1, im2)
