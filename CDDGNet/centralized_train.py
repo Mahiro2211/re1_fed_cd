@@ -6,7 +6,9 @@ import sys
 # are importable regardless of the current working directory.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from models.bit_cd import build_bit_cd_model
+from CDDGNet.models.main_model import ChangeDetection
+from losses.delf import DELFLoss
+
 from data_preprocessing import get_centralized_loaders
 import torch
 import numpy as np
@@ -20,7 +22,9 @@ def  _train_centralized(opt, logger):
     source_laoder, target_loader = get_centralized_loaders(opt=opt)
     logger.info(f"centralized training samples: {len(source_laoder)}, target source samples: {len(target_loader)}")
 
-    model = build_bit_cd_model(net_name=opt.net_name).to(opt.device) # came from the paper above
+    # model = build_bit_cd_model(net_name=opt.net_name).to(opt.device) # came from the paper above
+    model = ChangeDetection(opt=opt).to(opt.device)
+    
     global_model_weight = model.state_dict()
     trainable_params = [p for p in model.parameters() if p.requires_grad]
     # calculate the number of trainable parameters
@@ -29,13 +33,15 @@ def  _train_centralized(opt, logger):
 
     bceLoss = BceLoss()
     diceLoss = DiceLoss()
+    delf_criterion = DELFLoss().to(opt.device)
+
     amp_cfg = resolve_amp(
         getattr(opt, "fp16", False),
         opt.device,
         getattr(opt, "amp_dtype", "float16"),
         logger,
     )
-    optimizer = torch.optim.AdamW(model.parameters(), lr=opt.lr)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=opt.lr, weight_decay=0.02)
 
     # training loop
     for epoch in range(1, opt.epochs + 1):
@@ -47,9 +53,12 @@ def  _train_centralized(opt, logger):
             label = label.to(torch.long)
             optimizer.zero_grad(set_to_none=True)
             with autocast_context(amp_cfg):
-                output = model(im1, im2)
-                loss = bceLoss(output, label) + diceLoss(output, label)
-            scaler.scale(loss).backward()
+                output, diff1, diff2, diff3, diff4 = model(im1, im2)
+                
+                input1_logits = output[0] if isinstance(output, tuple) else output
+                delf_loss = delf_criterion(diff1, input1_logits, label)
+                loss = bceLoss(output, label) + diceLoss(output, label) + 0.5 * delf_loss
+                scaler.scale(loss).backward()
             scaler.step(optimizer)
             scaler.update()
         if epoch % opt.interval == 0 or epoch == opt.epochs:
@@ -102,6 +111,15 @@ if __name__ == '__main__':
     parser.add_argument('--amp_dtype',   type=str,   default='float16',
                         choices=['float16', 'bfloat16'],
                         help='autocast dtype when --fp16 is enabled')
+
+    # for CDDGNet (AAAI 2026)
+    parser.add_argument("--backbone", type=str, default="siamese_wavelet_resnet18", help="Backbone name; resnet50 is retained only as a legacy alias.")
+    parser.add_argument("--frequency-strategy", type=str, default="all_stages", choices=["all_stages", "middle_stages", "semantic_stage", "no_frequency"], help="Enable frequency modules in all, middle, or semantic stages, or disable them in the backbone and neck.")
+    parser.add_argument("--base-channels", type=int, default=32, help="Base channel count of the first backbone stage.")
+    parser.add_argument("--wavelet-bottleneck-ratio", type=int, default=4, help="Bottleneck compression ratio for wavelet refinement and fusion convolutions.")
+    parser.add_argument("--neck", type=str, default="fpn+aspp+fuse+drop", help="Neck configuration: FPN, ASPP, multiscale fusion, and DropBlock.")
+    parser.add_argument("--head", type=str, default="fcn", help="Segmentation prediction head.")
+    
     opt = parser.parse_args()
 
     with RunLogger(name="fedavg") as logger:

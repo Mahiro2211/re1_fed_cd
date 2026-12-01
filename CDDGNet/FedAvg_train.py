@@ -8,7 +8,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from CDDGNet.models.main_model import ChangeDetection
 from losses.delf import DELFLoss
-from losses.get_losses import SelectLoss
 
 import torch
 import numpy as np
@@ -24,7 +23,7 @@ def _train_fedavg(opt, logger):
     logger.info(f"Federated clients: {len(source_loaders)}, local dataset sizes: {client_lens}")
 
     # model = build_bit_cd_model(net_name=opt.net_name).to(opt.device) # came from the paper above
-    model = ChangeDetection(opt=opt)
+    model = ChangeDetection(opt=opt).to(opt.device)
     global_model_weight = model.state_dict()
     trainable_params = [p for p in model.parameters() if p.requires_grad]
     # calculate the number of trainable parameters
@@ -88,6 +87,7 @@ def str2bool(v):
     if v.lower() in ('no', 'false', 'f', 'n', '0'):
         return False
     raise argparse.ArgumentTypeError('Boolean value expected.')
+
 from typing import Sized, cast
 
 from data_preprocessing import get_loaders, set_seed
