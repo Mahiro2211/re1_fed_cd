@@ -183,7 +183,7 @@ if __name__ == '__main__':
     
     opt = parser.parse_args()
 
-    with RunLogger(name="fedavg") as logger:
+    with RunLogger(name="fedavg", opt=opt) as logger:
         logger.log_args(opt)  # 全部 argparse 参数
         _train_fedavg(opt, logger)
 
