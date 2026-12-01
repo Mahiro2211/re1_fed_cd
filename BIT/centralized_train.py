@@ -97,7 +97,7 @@ if __name__ == '__main__':
     parser.add_argument('--interval',    type=int,   default=10)
     parser.add_argument('--local_epochs', type=int,  default=1,
                         help='number of local passes over each client dataset per round')
-    parser.add_argument('--fp16',        type=str2bool, default=False,
+    parser.add_argument('--fp16',        type=str2bool, default=True,
                         help='enable mixed-precision (half precision) training')
     parser.add_argument('--amp_dtype',   type=str,   default='float16',
                         choices=['float16', 'bfloat16'],

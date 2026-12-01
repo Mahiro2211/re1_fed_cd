@@ -79,15 +79,22 @@ def make_generator():
 
 
 def compute_image_statistics(dataset_dir, max_samples=None):
+    """Compute channel mean/std over train A/B images.
 
+    dataset_dir may be a single dataset root or a list of roots, in which case
+    pixels from all roots are pooled exactly (single root == original behavior).
+    """
+
+    roots = [dataset_dir] if isinstance(dataset_dir, str) else list(dataset_dir)
     image_paths = []
-    for phase in ("train",):
-        for view in ("A", "B"):
-            image_paths.extend(
-                os.path.join(dataset_dir, phase, view, name)
-                for name in sorted(os.listdir(os.path.join(dataset_dir, phase, view)))
-                if is_img(name)
-            )
+    for root in roots:
+        for phase in ("train",):
+            for view in ("A", "B"):
+                image_paths.extend(
+                    os.path.join(root, phase, view, name)
+                    for name in sorted(os.listdir(os.path.join(root, phase, view)))
+                    if is_img(name)
+                )
     if max_samples is not None:
         image_paths = image_paths[:max_samples]
     if not image_paths:

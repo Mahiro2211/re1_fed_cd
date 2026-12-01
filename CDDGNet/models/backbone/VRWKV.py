@@ -6,6 +6,8 @@ Adaptations for this project:
     (models/backbone/cuda), so importing works from any working directory;
   * it is built under its own extension name so it does not thrash the
     torch_extensions cache of the reference repo;
+  * the CUDA extension is compiled lazily on first WKV use, so importing this
+    module from other model families never triggers a build;
   * the STFM-only classes (iR_RWKV_CM, VRWKV_CM_encoder) are dropped.
 
 The wkv kernel is CUDA-only and asserts T <= T_MAX; with the default attn
@@ -33,11 +35,18 @@ except ModuleNotFoundError:
 inplace = True
 T_MAX = 1024
 _CUDA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cuda")
-wkv_cuda = load(name="vrwkv_wkv",
-                sources=[os.path.join(_CUDA_DIR, "wkv_op.cpp"),
-                         os.path.join(_CUDA_DIR, "wkv_cuda.cu")], verbose=True,
-                extra_cuda_cflags=['-res-usage', '--maxrregcount 60', '--use_fast_math', '-O3',
-                                   '-Xptxas -O3', f'-DTmax={T_MAX}'])
+_wkv_cuda = None  # compiled lazily on first WKV use; importing this module stays cheap
+
+
+def _get_wkv_cuda():
+    global _wkv_cuda
+    if _wkv_cuda is None:
+        _wkv_cuda = load(name="vrwkv_wkv",
+                         sources=[os.path.join(_CUDA_DIR, "wkv_op.cpp"),
+                                  os.path.join(_CUDA_DIR, "wkv_cuda.cu")], verbose=True,
+                         extra_cuda_cflags=['-res-usage', '--maxrregcount 60', '--use_fast_math', '-O3',
+                                            '-Xptxas -O3', f'-DTmax={T_MAX}'])
+    return _wkv_cuda
 
 
 class WKV(torch.autograd.Function):
@@ -57,7 +66,7 @@ class WKV(torch.autograd.Function):
         k = k.float().contiguous()
         v = v.float().contiguous()
         y = torch.empty((B, T, C), device='cuda', memory_format=torch.contiguous_format)
-        wkv_cuda.forward(B, T, C, w, u, k, v, y)
+        _get_wkv_cuda().forward(B, T, C, w, u, k, v, y)
         if half_mode:
             y = y.half()
         elif bf_mode:
@@ -78,7 +87,7 @@ class WKV(torch.autograd.Function):
         gv = torch.zeros((B, T, C), device='cuda').contiguous()
         half_mode = (w.dtype == torch.half)
         bf_mode = (w.dtype == torch.bfloat16)
-        wkv_cuda.backward(B, T, C,
+        _get_wkv_cuda().backward(B, T, C,
                           w.float().contiguous(),
                           u.float().contiguous(),
                           k.float().contiguous(),

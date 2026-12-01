@@ -112,6 +112,8 @@ def evaluate_model(model, opt, target_loader, amp_cfg=None):
             opt.device,
             getattr(opt, "amp_dtype", "float16"),
         )
+    was_training = model.training
+    model.eval()  # DropBlock/BN must not run in train mode during evaluation
     with torch.no_grad():
         acc = MetricsAccumulator()
         n_pixels, max_label = 0, 0
@@ -133,6 +135,8 @@ def evaluate_model(model, opt, target_loader, amp_cfg=None):
         metrics = acc.metrics()
         precision, recall, f1, miou, iou, kappa = metrics
         print(f"Precision: {precision:.4f}, Recall: {recall:.4f}, F1: {f1:.4f}, mIoU: {miou:.4f}, IoU: {iou:.4f}, Kappa: {kappa:.4f}")
+        if was_training:
+            model.train()
         return metrics  # 供 RunLogger 写入 CSV
 
 def unwrap_model(model):

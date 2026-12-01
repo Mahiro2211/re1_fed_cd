@@ -31,6 +31,7 @@ class DWT_Function(Function):
             dx = dx.view(B, 4, -1, H//2, W//2)
             dx = dx.transpose(1,2).reshape(B, -1, H//2, W//2)
             filters = torch.cat([w_ll, w_lh, w_hl, w_hh], dim=0).repeat(C, 1, 1, 1)
+            filters = filters.to(dx.dtype)  # AMP: engine runs backward with autocast off
             dx = torch.nn.functional.conv_transpose2d(dx, filters, stride=2, groups=C)
         return dx, None, None, None, None
 
@@ -56,6 +57,7 @@ class IDWT_Function(Function):
             B, C, H, W = ctx.shape
             C = C // 4
             dx = dx.contiguous()
+            filters = filters.to(dx.dtype)  # AMP: engine runs backward with autocast off
             w_ll, w_lh, w_hl, w_hh = torch.unbind(filters, dim=0)
             x_ll = torch.nn.functional.conv2d(dx, w_ll.unsqueeze(1).expand(C, -1, -1, -1), stride = 2, groups = C)
             x_lh = torch.nn.functional.conv2d(dx, w_lh.unsqueeze(1).expand(C, -1, -1, -1), stride = 2, groups = C)
@@ -132,6 +134,7 @@ class DWT_Function2(Function):
             dx = dx.view(B, 4, -1, H//2, W//2)
             dx = dx.transpose(1,2).reshape(B, -1, H//2, W//2)
             filters = torch.cat([w_ll, w_lh, w_hl, w_hh], dim=0).repeat(C, 1, 1, 1)
+            filters = filters.to(dx.dtype)  # AMP: engine runs backward with autocast off
             dx = torch.nn.functional.conv_transpose2d(dx, filters, stride=2, groups=C)
         return dx, None, None, None, None
 
@@ -157,6 +160,7 @@ class IDWT_Function2(Function):
             B, C, H, W = ctx.shape
             C = C // 4
             dx = dx.contiguous()
+            filters = filters.to(dx.dtype)  # AMP: engine runs backward with autocast off
             w_ll, w_lh, w_hl, w_hh = torch.unbind(filters, dim=0)
             x_ll = torch.nn.functional.conv2d(dx, w_ll.unsqueeze(1).expand(C, -1, -1, -1), stride = 2, groups = C)
             x_lh = torch.nn.functional.conv2d(dx, w_lh.unsqueeze(1).expand(C, -1, -1, -1), stride = 2, groups = C)
@@ -233,6 +237,7 @@ class DWT_Function3(Function):
             dx = dx.view(B, 4, -1, H//2, W//2)
             dx = dx.transpose(1,2).reshape(B, -1, H//2, W//2)
             filters = torch.cat([w_ll, w_lh, w_hl, w_hh], dim=0).repeat(C, 1, 1, 1)
+            filters = filters.to(dx.dtype)  # AMP: engine runs backward with autocast off
             dx = torch.nn.functional.conv_transpose2d(dx, filters, stride=2, groups=C)
         return dx, w_ll, w_lh, w_hl, w_hh
 
@@ -258,6 +263,7 @@ class IDWT_Function3(Function):
             B, C, H, W = ctx.shape
             C = C // 4
             dx = dx.contiguous()
+            filters = filters.to(dx.dtype)  # AMP: engine runs backward with autocast off
             w_ll, w_lh, w_hl, w_hh = torch.unbind(filters, dim=0)
             x_ll = torch.nn.functional.conv2d(dx, w_ll.unsqueeze(1).expand(C, -1, -1, -1), stride = 2, groups = C)
             x_lh = torch.nn.functional.conv2d(dx, w_lh.unsqueeze(1).expand(C, -1, -1, -1), stride = 2, groups = C)
