@@ -63,4 +63,13 @@ python /root/re1_fed_cd/CDDGNet/centralized_train.py --data_root /root/autodl-tm
 python /root/re1_fed_cd/CDDGNet/centralized_train.py --data_root /root/autodl-tmp/cliped_ds/ --source_ds NJDS SYSU WHU --target_ds LEVIR --epoch 200 --batch_size 128 --num_workers 16 --fp16 True --amp_dtype bfloat16 --interval 1
 ```
 
-
+## Training With VFM distillation
+```shell
+python /root/re1_fed_cd/BIT/centralized_teacher_train.py \
+  --data_root /root/autodl-tmp/cliped_ds/ \
+  --source_ds NJDS LEVIR_CD WHU --target_ds SYSU \
+  --epochs 100 --batch_size 128 --num_workers 12 \
+  --fp16 True --amp_dtype bfloat16 --interval 1 --eff-batch 128 \
+  --sam_prior_dir /root/autodl-tmp/sam_priors_train \
+  --distill-weight 0.1
+```

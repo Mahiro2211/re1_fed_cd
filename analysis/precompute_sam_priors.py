@@ -12,6 +12,7 @@ import torch
 import numpy as np
 from skimage.io import imread
 from safetensors.torch import save_file
+from tqdm import tqdm
 
 from torchange.models.segment_any_change.segment_anything import sam_model_registry
 from torchange.models.segment_any_change.segment_anything.predictor import SamPredictor
@@ -54,7 +55,7 @@ def main():
     predictor = SamPredictor(sam)
 
     t0 = time.time()
-    for k, name in enumerate(todo, 1):
+    for name in tqdm(todo, desc=f"SAM priors [{args.dataset}/{args.phase}]", unit="pair"):
         stem = os.path.splitext(name)[0]
         img1 = imread(a_dir / name)
         img2 = imread(b_dir / name)
@@ -72,7 +73,6 @@ def main():
             },
             out_dir / f"{stem}.safetensors",
         )
-        print(f"[{k}/{len(todo)}] {stem} ({time.time() - t0:.0f}s elapsed)", flush=True)
     print(f"done: {len(todo)} priors in {out_dir} ({time.time() - t0:.0f}s total)")
 
 
