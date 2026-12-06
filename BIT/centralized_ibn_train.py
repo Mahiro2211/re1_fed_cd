@@ -16,16 +16,32 @@ import torch.nn.functional as F
 import argparse
 import copy
 
+class IBNHalf(torch.nn.Module):
+    """IBN-b (IBN-Net): split channels in half, first half through BN,
+    second half through IN, then concatenate back to full width."""
+    def __init__(self, planes: int):
+        super().__init__()
+        self.half = planes // 2
+        self.bn = torch.nn.BatchNorm2d(self.half)
+        self.inorm = torch.nn.InstanceNorm2d(planes - self.half, affine=True)
+
+    def forward(self, x):
+        a, b = torch.split(x, [self.half, x.size(1) - self.half], dim=1)
+        return torch.cat((self.bn(a), self.inorm(b)), dim=1)
+
 def make_ibn(model: torch.nn.Module):
-    for name, m in model.named_modules():
-        # print(name)
+    for name, m in list(model.named_modules()):
         if name.startswith("resnet.layer1") or name.startswith("resnet.layer2"):
             if isinstance(m, torch.nn.BatchNorm2d):
                 print(f"Replacing {name} with IBN")
-                ibn = torch.nn.Sequential(
-                    torch.nn.BatchNorm2d(m.num_features // 2),
-                    torch.nn.InstanceNorm2d(m.num_features // 2, affine=True)
-                )
+                ibn = IBNHalf(m.num_features)
+                # Keep the pretrained BN params of the half that stays BN,
+                # otherwise the replaced BN starts from random init.
+                with torch.no_grad():
+                    ibn.bn.weight.copy_(m.weight[:ibn.half])
+                    ibn.bn.bias.copy_(m.bias[:ibn.half])
+                    ibn.bn.running_mean.copy_(m.running_mean[:ibn.half])
+                    ibn.bn.running_var.copy_(m.running_var[:ibn.half])
                 # Replace the BatchNorm2d layer with the IBN layer
                 parent_module = model
                 name_parts = name.split('.')
