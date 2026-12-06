@@ -8,8 +8,8 @@ class SamPriorDistillLoss(nn.Module):
 
     The student's 32-dim stride-4 map [B,32,h,w] is projected to the teacher
     dim (default 256) via the model's ``feature_projector`` and aligned with the
-    prior [B,256,64,64] by channel-wise MSE on L2-normalized maps (squared
-    cosine distance). Priors are data tensors — gradients only flow into the
+    prior [B,256,64,64] by the mean per-location cosine distance between
+    channel vectors. Priors are data tensors — gradients only flow into the
     student path.
     """
 
@@ -21,25 +21,14 @@ class SamPriorDistillLoss(nn.Module):
         b, c, h, w = feat.shape
         proj = projector(feat.permute(0, 2, 3, 1)).permute(0, 3, 1, 2)  # [B,teacher_dim,h,w]
 
-        student_feature_map = proj
-        teacher_feature_map = prior
-
-        if student_feature_map.shape[1] != teacher_feature_map.shape[1]:
+        if proj.shape[1] != prior.shape[1]:
             raise ValueError(f"Feature map channel dimensions do not match: "
-                             f"student {student_feature_map.shape[1]} vs teacher {teacher_feature_map.shape[1]}")
-        H_s, W_s = student_feature_map.shape[2:]
-        H_t, W_t = teacher_feature_map.shape[2:]
+                             f"student {proj.shape[1]} vs teacher {prior.shape[1]}")
+        if prior.shape[-2:] != (h, w):
+            prior = F.interpolate(prior, size=(h, w), mode="bilinear", align_corners=False)
 
-        target_h, target_w = H_s, W_s
-
-        assert (H_s, W_s) != (H_t, W_t), "Feature maps must have different spatial dimensions for distillation."
-        student_output_flat = student_feature_map.flatten(2).permute(0, 2, 1)
-        teacher_output_flat = teacher_feature_map.flatten(2).permute(0, 2, 1)
-
-        student_output_norm = F.normalize(student_output_flat, p=2, dim=-1)
-        teacher_output_norm = F.normalize(teacher_output_flat, p=2, dim=-1)
-
-        cos_sim = F.cosine_similarity(student_output_norm, teacher_output_norm, dim=-1)
-        loss_distill = (1 - cos_sim).mean()
-
-        return  loss_distill
+        # per-location cosine distance over the channel dim: [B,HW,C], compare C-vectors
+        student_flat = proj.flatten(2).permute(0, 2, 1)
+        teacher_flat = prior.flatten(2).permute(0, 2, 1)
+        cos_sim = F.cosine_similarity(student_flat.float(), teacher_flat.float(), dim=-1)
+        return (1 - cos_sim).mean()
