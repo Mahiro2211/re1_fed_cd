@@ -34,7 +34,7 @@ def make_ibn(model: torch.nn.Module, opt):
         if name.startswith("resnet.layer1") or name.startswith("resnet.layer2"):
             if isinstance(m, torch.nn.BatchNorm2d):
                 print(f"Replacing {name} with IBN")
-                ibn = IBNHalf(m.num_features)
+                ibn = IBNHalf(opt, m.num_features)
                 # Keep the pretrained BN params of the half that stays BN,
                 # otherwise the replaced BN starts from random init.
                 with torch.no_grad():
