@@ -89,4 +89,13 @@ python /root/re1_fed_cd/BIT/centralized_teacher_train.py \
   --fp16 True --amp_dtype bfloat16 --interval 1 --eff-batch 128 \
   --sam_prior_dir /root/autodl-tmp/sam_priors_train \
   --distill-weight 0.1
+
+
+cd /root/autodl-tmp/re1_fed_cd
+for DS in NJDS LEVIR_CD WHU; do
+  python analysis/precompute_priors.py --teacher dinov3_vitl16 \
+      --dataset $DS --phase train \
+      --data_root /root/autodl-tmp/cliped_ds/ \
+      --out_dir  /root/autodl-tmp/dinov3_priors_train
+done
 ```

@@ -3,6 +3,7 @@ import os
 from PIL import Image
 
 from utils.dataloaders import CDDloader, is_img, resolve_label_name, compute_image_statistics
+from utils.distillation import resolve_prior_dir
 import torch
 import argparse
 import random
@@ -52,7 +53,7 @@ def get_loaders(
 ) -> tuple[list[list[torch.utils.data.DataLoader]], list[int]]:
     _ensure_norm_stats(opt)
     source_ds_list = [CDDloader(opt, dataset, phase="train", aug=True,
-                                prior_dir=getattr(opt, "sam_prior_dir", None))
+                                prior_dir=resolve_prior_dir(opt))
                       for dataset in opt.source_ds]
     # target domain is only used for evaluation: use the test split, no augmentation
     target_ds_list = [CDDloader(opt, opt.target_ds, phase="test", aug=False)]
@@ -69,7 +70,7 @@ def get_centralized_loaders(
 ) :
     _ensure_norm_stats(opt)
     source_ds_list = [CDDloader(opt, dataset, phase="train", aug=True,
-                                prior_dir=getattr(opt, "sam_prior_dir", None))
+                                prior_dir=resolve_prior_dir(opt))
                       for dataset in opt.source_ds]
     for index, i in enumerate(source_ds_list):
         print(f"{index} th source dataset: lens: {len(i)}")

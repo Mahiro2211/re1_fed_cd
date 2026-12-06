@@ -22,15 +22,16 @@ def  _train_centralized(opt, logger):
     source_laoder, target_loader = get_centralized_loaders(opt=opt)
     logger.info(f"centralized training samples: {len(source_laoder)}, target source samples: {len(target_loader)}")
 
-    # SAM-prior distillation: teacher = frozen precomputed priors keyed by
-    # filename stem (--sam_prior_dir, built with analysis/precompute_sam_priors.py),
-    # so no teacher model lives in memory during training.
-    model = build_bit_cd_model(
-        net_name=opt.net_name,
-        teacher_distill=opt.sam_prior_dir is not None,
-        teacher_dim=opt.teacher_dim,
-    ).to(opt.device) # came from the paper above
+    # Prior distillation is fully decoupled from the student class:
+    # teacher = frozen priors on disk (teachers/ registry), student features
+    # come from a utils.distillation adapter, the projector lives in the
+    # PriorDistiller. All three are None/plain when --prior_dir is unset.
+    model = build_bit_cd_model(net_name=opt.net_name).to(opt.device) # came from the paper above
     global_model_weight = model.state_dict()
+    adapter = get_distill_adapter(opt)
+    distiller = build_distiller(opt, logger=logger)
+    if distiller is not None:
+        distiller = distiller.to(opt.device)
     trainable_params = [p for p in model.parameters() if p.requires_grad]
     # calculate the number of trainable parameters
     num_trainable_params = sum(p.numel() for p in trainable_params)
@@ -38,14 +39,15 @@ def  _train_centralized(opt, logger):
 
     bceLoss = BceLoss()
     diceLoss = DiceLoss()
-    samDistill = SamPriorDistillLoss()
     amp_cfg = resolve_amp(
         getattr(opt, "fp16", False),
         opt.device,
         getattr(opt, "amp_dtype", "float16"),
         logger,
     )
-    optimizer = torch.optim.AdamW(model.parameters(), lr=opt.lr, weight_decay=opt.weight_decay)
+    optimizer = torch.optim.AdamW(
+        list(model.parameters()) + (list(distiller.parameters()) if distiller is not None else []),
+        lr=opt.lr, weight_decay=opt.weight_decay)
     if opt.scheduler == "cosine":
         # Ours recipe: per-epoch CosOneCycle without warmup (up_rate=0)
         scheduler = CosOneCycle(optimizer, max_lr=opt.lr, epochs=opt.epochs, up_rate=0)
@@ -63,22 +65,20 @@ def  _train_centralized(opt, logger):
         logger.info(f"Epoch {epoch}/{opt.epochs}")
         epoch_distill = []
         for i, batch in enumerate(source_laoder):
-            if opt.sam_prior_dir is not None:
+            if distiller is not None:
                 im1, im2, label, _, t1_prior, t2_prior, _ = batch
             else:
                 im1, im2, label, _, _ = batch
-                t1_prior = t2_prior = None
             im1, im2, label = im1.to(opt.device, non_blocking=True),\
                     im2.to(opt.device, non_blocking=True), label.to(opt.device, non_blocking=True)
             label = label.to(torch.long)
             with autocast_context(amp_cfg):
-                if opt.sam_prior_dir is not None:
+                if distiller is not None:
                     t1_prior = t1_prior.to(opt.device, non_blocking=True)
                     t2_prior = t2_prior.to(opt.device, non_blocking=True)
-                    output, f1, f2 = model(im1, im2, return_features=True)
+                    output, f1, f2 = adapter.features(model, im1, im2)
                     loss = bceLoss(output, label) + diceLoss(output, label)
-                    d_loss = (samDistill(f1, t1_prior, model.feature_projector)
-                              + samDistill(f2, t2_prior, model.feature_projector)) / 2
+                    d_loss = (distiller(f1, t1_prior) + distiller(f2, t2_prior)) / 2
                     loss = loss + opt.distill_weight * d_loss
                     epoch_distill.append(d_loss.item())
                 else:
@@ -93,7 +93,7 @@ def  _train_centralized(opt, logger):
             scaler.step(optimizer)
             scaler.update()
             optimizer.zero_grad(set_to_none=True)
-        if opt.sam_prior_dir is not None and epoch_distill:
+        if distiller is not None and epoch_distill:
             logger.info(f"distill loss (avg): {sum(epoch_distill) / len(epoch_distill):.4f}")
         if scheduler is not None:
             scheduler.step()
@@ -119,7 +119,7 @@ from utils.run_logger import RunLogger
 from utils.amp import resolve_amp, autocast_context, new_scaler
 from losses.bce import BceLoss
 from losses.dice import DiceLoss
-from losses.distill import SamPriorDistillLoss
+from utils.distillation import get_distill_adapter, build_distiller
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='CD training config')
@@ -139,9 +139,14 @@ if __name__ == '__main__':
                         help='gradient accumulation target total batch size (Ours: 64)')
     parser.add_argument('--no-norm-stats', action='store_true',
                         help='disable per-run dataset normalization; inputs stay in [0,1]')
+    parser.add_argument('--prior_dir', type=str, default=None,
+                        help='dir of {stem}.safetensors teacher priors; enables spatial-aug-free '
+                             'loading and prior distillation when set')
+    parser.add_argument('--teacher', type=str, default='sam_vit_h',
+                        help='teacher name in the teachers/ registry (metadata/validation only; '
+                             'the actual teacher is the frozen prior files)')
     parser.add_argument('--sam_prior_dir', type=str, default=None,
-                        help='dir of {stem}.safetensors SAM priors; enables spatial-aug-free '
-                             'loading and prior distillation (teacher head) when set')
+                        help='DEPRECATED alias for --prior_dir (kept so old commands work)')
     parser.add_argument('--momentum',    type=float, default=0.9)
     parser.add_argument('--num_workers', type=int,   default=0)
     parser.add_argument('--seed',        type=int,   default=42)

@@ -276,7 +276,7 @@ class BASE_Transformer(ResNetBackbone):
                  pool_mode='max', pool_size=2,
                  backbone='resnet18',
                  decoder_softmax=True, with_decoder_pos=None,
-                 with_decoder=True, pretrained=True, teacher_distill=False, teacher_dim=32):
+                 with_decoder=True, pretrained=True):
         super().__init__(backbone=backbone, resnet_stages_num=resnet_stages_num,
                          pretrained=pretrained)
         self.token_len = token_len
@@ -316,13 +316,6 @@ class BASE_Transformer(ResNetBackbone):
         self.classifier = TwoLayerConv2d(in_channels=32, out_channels=output_nc)
         self.output_sigmoid = False
         self.sigmoid = nn.Sigmoid()
-
-        # Teacher Distillation
-        if teacher_distill:
-            self.feature_projector = nn.Sequential(
-                nn.Linear(32, teacher_dim),
-                nn.GELU(),
-            )
 
     def _forward_semantic_tokens(self, x):
         b, c, h, w = x.shape
@@ -431,7 +424,7 @@ def init_weights(net, init_type='normal', init_gain=0.02):
 
 
 def build_bit_cd_model(net_name='base_transformer_pos_s4_dd8', num_classes=2,
-                       pretrained=True, teacher_distill=False, teacher_dim=32):
+                       pretrained=True):
     """Build a BIT-CD model.
 
     Args:
@@ -442,24 +435,27 @@ def build_bit_cd_model(net_name='base_transformer_pos_s4_dd8', num_classes=2,
             'base_transformer_pos_s4_dd8_dedim8' — BIT with 8 decoder layers, dim_head=8
         num_classes: 2 for binary change detection
         pretrained: whether to use ImageNet-pretrained ResNet weights
+
+    Teacher/prior distillation is deliberately NOT configured here — the
+    projector lives in losses.PriorDistiller, wired via utils.distillation.
     """
     if net_name == 'base_resnet18':
         net = BASE_Transformer(
             input_nc=3, output_nc=num_classes, resnet_stages_num=4,
-            with_pos=None, pretrained=pretrained, teacher_distill=teacher_distill, teacher_dim=teacher_dim)
+            with_pos=None, pretrained=pretrained)
     elif net_name == 'base_transformer_pos_s4':
         net = BASE_Transformer(
             input_nc=3, output_nc=num_classes, token_len=4, resnet_stages_num=4,
-            with_pos='learned', pretrained=pretrained, teacher_distill=teacher_distill, teacher_dim=teacher_dim)
+            with_pos='learned', pretrained=pretrained)
     elif net_name == 'base_transformer_pos_s4_dd8':
         net = BASE_Transformer(
             input_nc=3, output_nc=num_classes, token_len=4, resnet_stages_num=4,
-            with_pos='learned', enc_depth=1, dec_depth=8, pretrained=pretrained, teacher_distill=teacher_distill, teacher_dim=teacher_dim)
+            with_pos='learned', enc_depth=1, dec_depth=8, pretrained=pretrained)
     elif net_name == 'base_transformer_pos_s4_dd8_dedim8':
         net = BASE_Transformer(
             input_nc=3, output_nc=num_classes, token_len=4, resnet_stages_num=4,
             with_pos='learned', enc_depth=1, dec_depth=8, decoder_dim_head=8,
-            pretrained=pretrained, teacher_distill=teacher_distill, teacher_dim=teacher_dim)
+            pretrained=pretrained)
     else:
         raise NotImplementedError(f'Unknown model: {net_name}')
 
