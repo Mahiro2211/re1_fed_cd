@@ -35,6 +35,18 @@ def _ensure_norm_stats(opt: argparse.Namespace):
     print(f"Pooled norm stats over {len(source_dirs)} source dataset(s): mean={mean} std={std}")
 
 
+def _make_loader(dataset, opt, shuffle):
+    # Images are decoded in CDDloader.__getitem__, so the worker count decides whether
+    # data loading overlaps with GPU compute; --num_workers must reach the DataLoader here.
+    return torch.utils.data.DataLoader(
+        dataset,
+        batch_size=opt.batch_size,
+        shuffle=shuffle,
+        num_workers=getattr(opt, "num_workers", 0),
+        pin_memory=torch.cuda.is_available(),
+    )
+
+
 def get_loaders(
     opt: argparse.Namespace,
 ) -> tuple[list[list[torch.utils.data.DataLoader]], list[int]]:
@@ -44,8 +56,8 @@ def get_loaders(
     target_ds_list = [CDDloader(opt, opt.target_ds, phase="test", aug=False)]
 
     client_lens = [len(ds) for ds in source_ds_list]
-    source_ds_loader_list = [torch.utils.data.DataLoader(ds, batch_size=opt.batch_size, shuffle=True) for ds in source_ds_list]
-    target_ds_loader_list = [torch.utils.data.DataLoader(ds, batch_size=opt.batch_size, shuffle=False) for ds in target_ds_list]
+    source_ds_loader_list = [_make_loader(ds, opt, shuffle=True) for ds in source_ds_list]
+    target_ds_loader_list = [_make_loader(ds, opt, shuffle=False) for ds in target_ds_list]
 
     return [source_ds_loader_list, target_ds_loader_list], client_lens
 
@@ -61,8 +73,8 @@ def get_centralized_loaders(
 
     centralized_source_ds = torch.utils.data.ConcatDataset(source_ds_list)
 
-    source_ds_loader = torch.utils.data.DataLoader(centralized_source_ds, batch_size=opt.batch_size, shuffle=True)
-    target_ds_loader = torch.utils.data.DataLoader(target_ds_list[0], batch_size=opt.batch_size, shuffle=False)
+    source_ds_loader = _make_loader(centralized_source_ds, opt, shuffle=True)
+    target_ds_loader = _make_loader(target_ds_list[0], opt, shuffle=False)
 
     print(f"ConcatDataset lens: {len(centralized_source_ds)}")
     return [source_ds_loader, target_ds_loader]

@@ -74,6 +74,8 @@ logs/
 wandb/
 lightning_logs/
 *.log
+# Figures and summary tables written by analysis/round1_figures.py
+figures/
 
 # ────────────────────── Datasets ──────────────────────
 # Datasets are downloaded separately; do not commit raw data or archives.

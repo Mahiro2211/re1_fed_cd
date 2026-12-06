@@ -55,7 +55,7 @@ def  _train_centralized(opt, logger):
     logger.info(f"centralized training samples: {len(source_laoder)}, target source samples: {len(target_loader)}")
 
     model = build_bit_cd_model(net_name=opt.net_name).to(opt.device) # came from the paper above
-    make_ibn(model)
+    make_ibn(model, opt)
     global_model_weight = model.state_dict()
     trainable_params = [p for p in model.parameters() if p.requires_grad]
     # calculate the number of trainable parameters
