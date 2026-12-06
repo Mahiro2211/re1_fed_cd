@@ -56,6 +56,7 @@ def  _train_centralized(opt, logger):
             im1, im2, label = im1.to(opt.device, non_blocking=True),\
                     im2.to(opt.device, non_blocking=True), label.to(opt.device, non_blocking=True)
             label = label.to(torch.long)
+            print(name)
             with autocast_context(amp_cfg):
                 output = model(im1, im2)
                 loss = bceLoss(output, label) + diceLoss(output, label)

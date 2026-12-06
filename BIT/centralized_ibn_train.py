@@ -54,7 +54,11 @@ def  _train_centralized(opt, logger):
     source_laoder, target_loader = get_centralized_loaders(opt=opt)
     logger.info(f"centralized training samples: {len(source_laoder)}, target source samples: {len(target_loader)}")
 
-    model = build_bit_cd_model(net_name=opt.net_name).to(opt.device) # came from the paper above
+    model = build_bit_cd_model(
+        net_name=opt.net_name,
+        teacher_distill=opt.sam_prior_dir is not None,
+        teacher_dim=opt.teacher_dim,
+    ).to(opt.device) # came from the paper above
     make_ibn(model, opt)
     global_model_weight = model.state_dict()
     trainable_params = [p for p in model.parameters() if p.requires_grad]
@@ -64,6 +68,7 @@ def  _train_centralized(opt, logger):
 
     bceLoss = BceLoss()
     diceLoss = DiceLoss()
+    samDistill = SamPriorDistillLoss()
     amp_cfg = resolve_amp(
         getattr(opt, "fp16", False),
         opt.device,
@@ -86,13 +91,29 @@ def  _train_centralized(opt, logger):
     optimizer.zero_grad(set_to_none=True)
     for epoch in range(1, opt.epochs + 1):
         logger.info(f"Epoch {epoch}/{opt.epochs}")
-        for i, (im1, im2, label, _, name) in enumerate(source_laoder):
+        epoch_distill = []
+        for i, batch in enumerate(source_laoder):
+            if opt.sam_prior_dir is not None:
+                im1, im2, label, _, t1_prior, t2_prior, _ = batch
+            else:
+                im1, im2, label, _, _ = batch
+                t1_prior = t2_prior = None
             im1, im2, label = im1.to(opt.device, non_blocking=True),\
                     im2.to(opt.device, non_blocking=True), label.to(opt.device, non_blocking=True)
             label = label.to(torch.long)
             with autocast_context(amp_cfg):
-                output = model(im1, im2)
-                loss = bceLoss(output, label) + diceLoss(output, label)
+                if opt.sam_prior_dir is not None:
+                    t1_prior = t1_prior.to(opt.device, non_blocking=True)
+                    t2_prior = t2_prior.to(opt.device, non_blocking=True)
+                    output, f1, f2 = model(im1, im2, return_features=True)
+                    loss = bceLoss(output, label) + diceLoss(output, label)
+                    d_loss = (samDistill(f1, t1_prior, model.feature_projector)
+                              + samDistill(f2, t2_prior, model.feature_projector)) / 2
+                    loss = loss + opt.distill_weight * d_loss
+                    epoch_distill.append(d_loss.item())
+                else:
+                    output = model(im1, im2)
+                    loss = bceLoss(output, label) + diceLoss(output, label)
             scaler.scale(loss).backward()
             if ((i + 1) % accumulate_iter) == 0:
                 scaler.step(optimizer)
@@ -102,6 +123,8 @@ def  _train_centralized(opt, logger):
             scaler.step(optimizer)
             scaler.update()
             optimizer.zero_grad(set_to_none=True)
+        if opt.sam_prior_dir is not None and epoch_distill:
+            logger.info(f"distill loss (avg): {sum(epoch_distill) / len(epoch_distill):.4f}")
         if scheduler is not None:
             scheduler.step()
         if epoch % opt.interval == 0 or epoch == opt.epochs:
@@ -126,6 +149,7 @@ from utils.run_logger import RunLogger
 from utils.amp import resolve_amp, autocast_context, new_scaler
 from losses.bce import BceLoss
 from losses.dice import DiceLoss
+from losses.distill import SamPriorDistillLoss
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='CD training config')
@@ -145,6 +169,13 @@ if __name__ == '__main__':
                         help='gradient accumulation target total batch size (Ours: 64)')
     parser.add_argument('--no-norm-stats', action='store_true',
                         help='disable per-run dataset normalization; inputs stay in [0,1]')
+    parser.add_argument('--sam_prior_dir', type=str, default=None,
+                        help='dir of {stem}.safetensors SAM priors; enables spatial-aug-free '
+                             'loading and prior distillation (teacher head) when set')
+    parser.add_argument('--distill-weight', type=float, default=0.5,
+                        help='weight lambda for the SAM-prior distillation loss')
+    parser.add_argument('--teacher-dim', type=int, default=256,
+                        help='channel dim of the distilled teacher (SAM embedding = 256)')
     parser.add_argument('--momentum',    type=float, default=0.9)
     parser.add_argument('--num_workers', type=int,   default=0)
     parser.add_argument('--seed',        type=int,   default=42)

@@ -51,7 +51,9 @@ def get_loaders(
     opt: argparse.Namespace,
 ) -> tuple[list[list[torch.utils.data.DataLoader]], list[int]]:
     _ensure_norm_stats(opt)
-    source_ds_list = [CDDloader(opt, dataset, phase="train", aug=True) for dataset in opt.source_ds]
+    source_ds_list = [CDDloader(opt, dataset, phase="train", aug=True,
+                                prior_dir=getattr(opt, "sam_prior_dir", None))
+                      for dataset in opt.source_ds]
     # target domain is only used for evaluation: use the test split, no augmentation
     target_ds_list = [CDDloader(opt, opt.target_ds, phase="test", aug=False)]
 
@@ -66,7 +68,9 @@ def get_centralized_loaders(
     opt: argparse.Namespace
 ) :
     _ensure_norm_stats(opt)
-    source_ds_list = [CDDloader(opt, dataset, phase="train", aug=True) for dataset in opt.source_ds]
+    source_ds_list = [CDDloader(opt, dataset, phase="train", aug=True,
+                                prior_dir=getattr(opt, "sam_prior_dir", None))
+                      for dataset in opt.source_ds]
     for index, i in enumerate(source_ds_list):
         print(f"{index} th source dataset: lens: {len(i)}")
     target_ds_list = [CDDloader(opt, opt.target_ds, phase="test", aug=False)]

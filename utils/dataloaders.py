@@ -3,6 +3,7 @@ from PIL import Image
 import torch
 import torch.utils.data as data
 import numpy as np
+from safetensors.torch import load_file
 
 from utils import transforms as tr
 
@@ -149,7 +150,7 @@ def load_normalization_statistics(checkpoint_paths, fallback_dir):
 
 
 class CDDloader(data.Dataset):
-    def __init__(self, opt,dataset_dir, phase, aug=False):
+    def __init__(self, opt,dataset_dir, phase, aug=False, prior_dir=None):
         self.data_dir = str(opt.data_root) + str(dataset_dir)
         self.dual_label = opt.dual_label
         self.phase = str(phase)
@@ -158,13 +159,33 @@ class CDDloader(data.Dataset):
         self.image_std = getattr(opt, "image_std", None)
         self.color_jitter = getattr(opt, "color_jitter", False)
         self.input_size = getattr(opt, "input_size", 256)
+        # SAM-prior mode: each sample ships a precomputed SAM image-embedding pair
+        # ({stem}.safetensors). Priors are computed on the original image grid, so
+        # spatial augmentation must stay off to keep image and prior aligned.
+        self.prior_dir = prior_dir
         self.transform = tr.build_transforms(
             mean=self.image_mean,
             std=self.image_std,
             color_jitter=self.color_jitter,
             input_size=self.input_size,
+            spatial_aug=self.prior_dir is None,
         )[0 if self.aug else 1]
         self.names = validate_dataset_files(self.data_dir, self.phase, self.dual_label)
+        if self.prior_dir is not None:
+            missing = [
+                n for n in self.names
+                if not os.path.isfile(os.path.join(self.prior_dir, os.path.splitext(str(n))[0] + ".safetensors"))
+            ]
+            if missing:
+                raise FileNotFoundError(
+                    f"missing {len(missing)} SAM priors in {self.prior_dir}, "
+                    f"e.g. {missing[:3]} — run analysis/precompute_sam_priors.py first"
+                )
+
+    def _load_prior_pair(self, name):
+        path = os.path.join(self.prior_dir, os.path.splitext(str(name))[0] + ".safetensors")
+        d = load_file(path)
+        return d["t1"].squeeze(0).float(), d["t2"].squeeze(0).float()
 
     def __getitem__(self, index):
         name = str(self.names[index])
@@ -193,6 +214,9 @@ class CDDloader(data.Dataset):
         ):
             raise ValueError("A, B and label sizes must match for {}".format(name))
         img1, img2, label, label2 = self.transform([img1, img2, label, label2])
+        if self.prior_dir is not None:
+            t1_prior, t2_prior = self._load_prior_pair(name)
+            return img1, img2, label, label2, t1_prior, t2_prior, name
         return img1, img2, label, label2, name
 
     def __len__(self):

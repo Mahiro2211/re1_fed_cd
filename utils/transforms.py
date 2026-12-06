@@ -200,17 +200,27 @@ class ResizeAndPad:
         )
 
 
-def build_transforms(mean=None, std=None, color_jitter=False, input_size=256):
-    
+def build_transforms(mean=None, std=None, color_jitter=False, input_size=256, spatial_aug=True):
+
     normalize = Normalize(mean=mean, std=std, label_threshold=128)
-    train_transforms = transforms.Compose([
-        RandomSingleGeometric(probability=0.6),
-        RandomScaleCrop(probability=0.5),
-        ColorJitterSmall(enabled=color_jitter, probability=0.5),
-        RandomExchangeOrder(probability=0.3),
-        normalize,
-        ToTensor(),
-    ])
+    if spatial_aug:
+        train_transforms = transforms.Compose([
+            RandomSingleGeometric(probability=0.6),
+            RandomScaleCrop(probability=0.5),
+            ColorJitterSmall(enabled=color_jitter, probability=0.5),
+            RandomExchangeOrder(probability=0.3),
+            normalize,
+            ToTensor(),
+        ])
+    else:
+        # SAM-prior mode: priors are computed on the original image grid, so any
+        # spatial op (flip/crop/swap) would desync image and prior. Color-only aug
+        # keeps them aligned; priors are loaded as tensors and skip transforms.
+        train_transforms = transforms.Compose([
+            ColorJitterSmall(enabled=color_jitter, probability=0.5),
+            normalize,
+            ToTensor(),
+        ])
     eval_transforms = transforms.Compose([normalize, ToTensor()])
     inference_transforms = transforms.Compose([
         ResizeAndPad(input_size),
