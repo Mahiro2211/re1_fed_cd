@@ -19,17 +19,17 @@ import copy
 class IBNHalf(torch.nn.Module):
     """IBN-b (IBN-Net): split channels in half, first half through BN,
     second half through IN, then concatenate back to full width."""
-    def __init__(self, planes: int):
+    def __init__(self, opt, planes: int):
         super().__init__()
         self.half = planes // 2
-        self.bn = torch.nn.BatchNorm2d(self.half)
-        self.inorm = torch.nn.InstanceNorm2d(planes - self.half, affine=True)
+        self.bn = torch.nn.BatchNorm2d(self.half).to(opt.device)
+        self.inorm = torch.nn.InstanceNorm2d(planes - self.half, affine=True).to(opt.device)
 
     def forward(self, x):
         a, b = torch.split(x, [self.half, x.size(1) - self.half], dim=1)
         return torch.cat((self.bn(a), self.inorm(b)), dim=1)
 
-def make_ibn(model: torch.nn.Module):
+def make_ibn(model: torch.nn.Module, opt):
     for name, m in list(model.named_modules()):
         if name.startswith("resnet.layer1") or name.startswith("resnet.layer2"):
             if isinstance(m, torch.nn.BatchNorm2d):
