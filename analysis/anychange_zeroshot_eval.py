@@ -5,6 +5,8 @@ detector. Per image pair it returns instance-level change masks (RLE +
 confidence); the predicted change map is the union of all returned masks,
 compared against the threshold-128 label with the project's
 MetricsAccumulator (P/R/F1/mIoU/IoU/OA/Kappa — same code as training eval).
+The SAM checkpoint auto-downloads from a ModelScope mirror (resumable) when
+missing or incomplete.
 
 Per-pair results stream into ``{out_dir}/{dataset}_{phase}.jsonl``; reruns
 skip pairs already present (resume) and re-aggregate over the full file,
@@ -24,8 +26,11 @@ import argparse
 import csv
 import json
 import os
+import socket
 import time
+import urllib.request
 from pathlib import Path
+from urllib.error import URLError
 
 import numpy as np
 import torch
@@ -40,6 +45,73 @@ from utils.tools import MetricsAccumulator
 IMG_EXTS = {".jpg", ".png", ".jpeg", ".bmp", ".tif", ".tiff"}
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# ModelScope mirror (works from CN networks where dl.fbaipublicfiles.com is
+# blocked); exact byte sizes gate resume/verify. Sizes from the official SAM
+# release, vit_h content-verified via torch.load on 2026-12-06.
+MODELSCOPE_URL = ("https://modelscope.cn/api/v1/models/"
+                  "yatengLG/ISAT_with_segment_anything_checkpoints/repo"
+                  "?Revision=master&FilePath=checkpoints%2F{fname}")
+SAM_SIZES = {
+    "vit_h": 2564550879,
+    "vit_l": 1244184278,
+    "vit_b": 375042383,
+}
+
+
+def ensure_sam_checkpoint(path: Path, model_type: str) -> None:
+    """Download the SAM checkpoint from the ModelScope mirror if missing/incomplete.
+
+    Single-stream with resume (a ``.part`` file continues where it stopped);
+    final size must match the official release or an error is raised with a
+    manual fallback command.
+    """
+    expected = SAM_SIZES[model_type]
+    if path.exists() and path.stat().st_size == expected:
+        return
+    if path.exists():
+        print(f"{path.name}: wrong size ({path.stat().st_size} != {expected}), redownloading")
+        path.unlink()
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_suffix(path.suffix + ".part")
+    url = MODELSCOPE_URL.format(fname=path.name)
+    print(f"downloading {path.name} ({expected / 1e9:.2f} GB) from ModelScope mirror")
+    print("tip (AutoDL): `source /etc/network_turbo` first for a faster route")
+
+    from tqdm import tqdm
+    for attempt in range(1, 4):
+        try:
+            start = part.stat().st_size if part.exists() else 0
+            req = urllib.request.Request(url, headers={"Range": f"bytes={start}-"})
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                if resp.status != 206:  # server ignored Range -> start over
+                    start = 0
+                mode = "ab" if start else "wb"
+                total = expected
+                with open(part, mode) as f, tqdm(total=total, initial=start,
+                                                 unit="B", unit_scale=True,
+                                                 desc=path.name) as bar:
+                    while True:
+                        chunk = resp.read(1 << 20)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        bar.update(len(chunk))
+            if part.stat().st_size != expected:
+                raise IOError(f"incomplete download: {part.stat().st_size} != {expected}")
+            part.replace(path)
+            print(f"checkpoint ready: {path}")
+            return
+        except (URLError, socket.timeout, ConnectionError, IOError) as e:
+            kept = part.stat().st_size if part.exists() else 0
+            print(f"attempt {attempt}/3 failed ({e}); "
+                  f"{'resuming from %d bytes' % kept if kept else 'restarting'}")
+            time.sleep(5)
+    raise RuntimeError(
+        f"could not download {path.name} after 3 attempts; download it manually:\n"
+        f"  curl -L -o {path} \"{url}\""
+    )
 
 
 def pick_device(name: str) -> torch.device:
@@ -200,8 +272,7 @@ def main():
 
     device = pick_device(opt.device)
     print(f"device: {device} | model: {opt.model} | ckpt: {opt.sam_ckpt}")
-    if not opt.sam_ckpt.exists():
-        raise FileNotFoundError(f"SAM checkpoint not found: {opt.sam_ckpt}")
+    ensure_sam_checkpoint(opt.sam_ckpt, opt.model)
 
     rows = []
     for ds in opt.datasets:
