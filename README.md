@@ -125,6 +125,18 @@ python analysis/anychange_zeroshot_eval.py \
     --model vit_b \
     --embed_cache /root/autodl-tmp/emb_anychange_zs \
     --points_per_batch 512
+
+# ---- vit_b (from segment Any Change)
+python analysis/anychange_zeroshot_eval.py \
+    --data_root /root/autodl-tmp/cliped_ds/ \
+    --datasets SYSU \
+    --model vit_h \
+    --points_per_side 64 \
+    --stability 0.8 \
+    --conf_thresh 155 \
+    --points_per_batch 512 \
+    --embed_cache /root/autodl-tmp/emb_anychange_zs \
+    --out_dir results/anychange_zs_pps64-stab0.80-ct155
 ```
 
 两个版本的输出文件都带模型后缀(`{ds}_{phase}_{model}.jsonl/.json`),共用同一个
