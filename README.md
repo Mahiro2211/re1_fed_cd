@@ -102,12 +102,36 @@ done
 
 
 ## Do Zero Shot Segment Any Change
-```shell
-## Do Zero Shot
+
 ```shell
 # 服务器需要先装 torchange(+ ever-beta 修复,和 Mac 同一套)
+# SAM 权重(vit_h 2.4GB / vit_b 375MB)首次运行自动从 ModelScope 镜像下载,
+# 缺失/不完整会断点续传;完整则跳过
+
+# ---- vit_h(AnyChange 论文配置,最终报数用这个)----
 python analysis/anychange_zeroshot_eval.py \
     --data_root /root/autodl-tmp/cliped_ds/ \
     --datasets SYSU NJDS LEVIR_CD WHU \
-    --phase test
+    --phase test \
+    --model vit_h \
+    --embed_cache /root/autodl-tmp/emb_anychange_zs \
+    --points_per_batch 512
+
+# ---- vit_b(轻量,用来快速迭代/扫 --conf_thresh)----
+python analysis/anychange_zeroshot_eval.py \
+    --data_root /root/autodl-tmp/cliped_ds/ \
+    --datasets SYSU NJDS LEVIR_CD WHU \
+    --phase test \
+    --model vit_b \
+    --embed_cache /root/autodl-tmp/emb_anychange_zs \
+    --points_per_batch 512
 ```
+
+两个版本的输出文件都带模型后缀(`{ds}_{phase}_{model}.jsonl/.json`),共用同一个
+`--out_dir`(默认 `results/anychange_zeroshot/`)和 `--embed_cache` 不会互相覆盖;
+embedding 缓存目录也按模型隔离。每个数据集一个 jsonl,支持断点续跑(重跑同一条
+命令跳过已完成的 pair)。显存够的话两个版本可以开两个 tmux 窗格并行(vit_b ~3GB,
+vit_h ~6GB);`--points_per_batch 512` 是 GPU 上的最大安全提速项(torchange 默认 64,
+即每图 16 次解码调用);`--amp` 可再叠加 bf16。指标口径与训练评测一致
+(`utils.tools.MetricsAccumulator`:P/R/F1/IoU/mIoU/OA/Kappa),汇总在
+`results/anychange_zeroshot/summary_test.csv`。
