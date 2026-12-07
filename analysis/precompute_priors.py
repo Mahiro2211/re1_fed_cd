@@ -41,6 +41,9 @@ def main():
                     help="teacher name from the teachers/ registry")
     ap.add_argument("--checkpoint", default=None,
                     help="override the teacher spec's default checkpoint path")
+    ap.add_argument("--amp", action="store_true",
+                    help="bf16 autocast around the teacher forward on cuda "
+                         "(priors are stored fp16 either way; small numeric drift)")
     args = ap.parse_args()
 
     spec = get_teacher(args.teacher)
@@ -68,13 +71,18 @@ def main():
     print(f"device: {device}")
     encode = spec.build_encoder(device)
 
+    from contextlib import nullcontext
+    amp_ctx = (torch.autocast("cuda", dtype=torch.bfloat16)
+               if args.amp and device.type == "cuda" else nullcontext())
+
     t0 = time.time()
     for name in tqdm(todo, desc=f"priors [{args.dataset}/{args.phase}]", unit="pair"):
         stem = os.path.splitext(name)[0]
         img1 = imread(a_dir / name)
         img2 = imread(b_dir / name)
-        e1 = encode(img1)
-        e2 = encode(img2)
+        with torch.no_grad(), amp_ctx:
+            e1 = encode(img1)
+            e2 = encode(img2)
         record = {
             "t1": e1.half().cpu().contiguous(),
             "t2": e2.half().cpu().contiguous(),
