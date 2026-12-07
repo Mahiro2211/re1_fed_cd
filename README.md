@@ -99,3 +99,15 @@ for DS in NJDS LEVIR_CD WHU; do
       --out_dir  /root/autodl-tmp/dinov3_priors_train
 done
 ```
+
+
+## Do Zero Shot Segment Any Change
+```shell
+## Do Zero Shot
+```shell
+# 服务器需要先装 torchange(+ ever-beta 修复,和 Mac 同一套)
+python analysis/anychange_zeroshot_eval.py \
+    --data_root /root/autodl-tmp/cliped_ds/ \
+    --datasets SYSU NJDS LEVIR_CD WHU \
+    --phase test
+```
