@@ -42,6 +42,7 @@ from urllib.error import URLError
 
 import numpy as np
 import torch
+from PIL import Image
 from skimage.io import imread
 from tqdm import tqdm
 
@@ -352,6 +353,12 @@ def eval_dataset(opt, ds: str, device: torch.device) -> dict:
     if not todo:
         print(f"[{ds}/{phase}] all {len(names)} pairs already evaluated, aggregating only")
 
+    mask_dir = None
+    if opt.save_masks and todo:
+        # pseudo-labels: binarized union prediction per pair, label size, 0/255
+        mask_dir = out_dir / f"masks_{ds}_{phase}_{opt.model}"
+        mask_dir.mkdir(parents=True, exist_ok=True)
+
     model = None
     cache_dir = None
     cache_paths = {}
@@ -388,6 +395,8 @@ def eval_dataset(opt, ds: str, device: torch.device) -> dict:
                 raise ValueError(f"{ds}/{stem}: pred {pred.shape} != label {gt.shape}")
 
             acc.update(gt >= 128, pred)
+            if mask_dir is not None:
+                Image.fromarray(pred.astype(np.uint8) * 255).save(mask_dir / f"{stem}.png")
             f.write(json.dumps({
                 "stem": stem,
                 "n_masks": int(len(changemasks["rles"])),
@@ -464,6 +473,10 @@ def main():
     ap.add_argument("--match_hist", action="store_true",
                     help="histogram-match t2 to t1 before matching")
     ap.add_argument("--out_dir", default="results/anychange_zeroshot")
+    ap.add_argument("--save_masks", action="store_true",
+                    help="write each pair's binarized union prediction as PNG "
+                         "(0/255, label size) into masks_{ds}_{phase}_{model}/ under "
+                         "--out_dir — pseudo-labels for the co-training experiments")
     opt = ap.parse_args()
 
     if opt.sam_ckpt is None:  # per-model default filename; auto-download fills it

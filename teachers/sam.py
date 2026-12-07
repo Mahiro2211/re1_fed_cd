@@ -18,14 +18,48 @@ SAM_REGISTRY = {
 }
 
 
+def _import_torchange_sam():
+    """Import torchange's SAM without requiring a working ``datasets`` package.
+
+    Same clash as analysis/anychange_zeroshot_eval.py::_import_anychange:
+    torchange's package __init__ eagerly imports its HF data builder, which
+    hard-imports ``datasets``; an old ``datasets`` vs huggingface_hub>=1.0
+    breaks every bare ``import torchange.*``. Slipping in a stub module lets
+    the real import succeed; genuine ``datasets`` users still fail loudly.
+    """
+    import sys
+    import types
+
+    try:
+        import datasets  # noqa: F401
+    except Exception:
+        # a failed import is removed from sys.modules; a halted one (None) stays
+        existing = sys.modules.get("datasets")
+        if existing is None or "datasets" not in sys.modules:
+            stub = types.ModuleType("datasets")
+
+            def _missing(*_a, **_k):
+                raise RuntimeError(
+                    "torchange's HF data builder needs a working 'datasets' "
+                    "install (pip install -U datasets huggingface_hub)"
+                )
+
+            stub.load_dataset = _missing
+            stub.concatenate_datasets = _missing
+            sys.modules["datasets"] = stub
+
+    from torchange.models.segment_any_change.segment_anything import (
+        sam_model_registry,
+    )
+    from torchange.models.segment_any_change.segment_anything.predictor import (
+        SamPredictor,
+    )
+    return sam_model_registry, SamPredictor
+
+
 def _build_encoder(model_type: str, checkpoint):
     def build(device):
-        from torchange.models.segment_any_change.segment_anything import (
-            sam_model_registry,
-        )
-        from torchange.models.segment_any_change.segment_anything.predictor import (
-            SamPredictor,
-        )
+        sam_model_registry, SamPredictor = _import_torchange_sam()
 
         sam = sam_model_registry[model_type](checkpoint=str(checkpoint)).to(device)
         predictor = SamPredictor(sam)

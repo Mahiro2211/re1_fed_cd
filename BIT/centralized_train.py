@@ -1,5 +1,6 @@
 import os
 import sys
+from pathlib import Path
 
 # Running this file directly puts BIT/ (not the project root) on sys.path.
 # Add the parent directory so top-level packages (models, utils, losses, ...)
@@ -50,6 +51,7 @@ def  _train_centralized(opt, logger):
     # training loop
     scaler = new_scaler(amp_cfg)
     optimizer.zero_grad(set_to_none=True)
+    best = {"f1": -1.0, "epoch": 0}
     for epoch in range(1, opt.epochs + 1):
         logger.info(f"Epoch {epoch}/{opt.epochs}")
         for i, (im1, im2, label, _, name) in enumerate(source_laoder):
@@ -74,6 +76,19 @@ def  _train_centralized(opt, logger):
         if epoch % opt.interval == 0 or epoch == opt.epochs:
             metrics = evaluate_model(model, opt, target_loader, amp_cfg=amp_cfg)
             logger.log_metrics(epoch, metrics)
+            if getattr(opt, "save_ckpt", False):
+                # one dir per (target, source pool); find_best_checkpoint()
+                # picks the highest-scoring best_*.pt in a dir
+                ckpt_dir = Path("ckpt") / "centralized" / str(opt.target_ds) / "-".join(opt.source_ds)
+                ckpt_dir.mkdir(parents=True, exist_ok=True)
+                f1 = float(metrics[2])
+                save_checkpoint(model, ckpt_dir / "last.pt", opt, epoch, f1)
+                if f1 > best["f1"]:
+                    for old_best in ckpt_dir.glob("best_*.pt"):
+                        old_best.unlink()
+                    save_checkpoint(model, ckpt_dir / f"best_{f1:.4f}.pt", opt, epoch, f1)
+                    best = {"f1": f1, "epoch": epoch}
+                    logger.info(f"new best F1 {f1:.4f} at epoch {epoch} -> {ckpt_dir}")
 
 
 def str2bool(v):
@@ -88,7 +103,7 @@ from typing import Sized, cast
 
 from data_preprocessing import get_loaders, set_seed
 from federated_algorithms import weighted_average_weights
-from utils.tools import evaluate_model
+from utils.tools import evaluate_model, save_checkpoint
 from utils.run_logger import RunLogger
 from utils.amp import resolve_amp, autocast_context, new_scaler
 from losses.bce import BceLoss
@@ -114,6 +129,8 @@ if __name__ == '__main__':
                         help='disable per-run dataset normalization; inputs stay in [0,1]')
     parser.add_argument('--momentum',    type=float, default=0.9)
     parser.add_argument('--num_workers', type=int,   default=0)
+    parser.add_argument('--save_ckpt',   type=str2bool, default=False,
+                        help='save last.pt / best_<f1>.pt under ckpt/centralized/<target>/<sources>')
     parser.add_argument('--seed',        type=int,   default=42)
     parser.add_argument('--net_name',    type=str,   default='base_transformer_pos_s4', \
                         choices=['base_transformer_pos_s4', \
