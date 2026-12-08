@@ -5,28 +5,28 @@
 set -e
 
 DS_ROOT=/root/autodl-tmp/cliped_ds/
-COMMON="--data_root ${DS_ROOT} --epochs 200 --batch_size 128 --num_workers 16 --fp16 True --amp_dtype bfloat16 --interval 1"
+COMMON="--data_root ${DS_ROOT} --epochs 50 --batch_size 128 --num_workers 12 --fp16 True --amp_dtype bfloat16 --interval 1"
 
 # CDDGNet FedAvg
-python /root/re1_fed_cd/CDDGNet/FedAvg_train.py $COMMON --source_ds NJDS LEVIR_CD SYSU --target_ds WHU
-python /root/re1_fed_cd/CDDGNet/FedAvg_train.py $COMMON --source_ds WHU LEVIR_CD SYSU --target_ds NJDS
-python /root/re1_fed_cd/CDDGNet/FedAvg_train.py $COMMON --source_ds NJDS LEVIR_CD WHU --target_ds SYSU
-python /root/re1_fed_cd/CDDGNet/FedAvg_train.py $COMMON --source_ds NJDS SYSU WHU --target_ds LEVIR_CD
+python /root/re1_fed_cd/CDDGNet/FedAvg_train.py $COMMON --source_ds NJDS LEVIR_CD CDD --target_ds WHU
+python /root/re1_fed_cd/CDDGNet/FedAvg_train.py $COMMON --source_ds WHU LEVIR_CD CDD --target_ds NJDS
+python /root/re1_fed_cd/CDDGNet/FedAvg_train.py $COMMON --source_ds NJDS LEVIR_CD WHU --target_ds CDD
+python /root/re1_fed_cd/CDDGNet/FedAvg_train.py $COMMON --source_ds NJDS CDD WHU --target_ds LEVIR_CD
 
 # CDDGNet FedProx (proximal 项 mu=0.2 默认开启, 本地配方与 FedAvg 一致)
-python /root/re1_fed_cd/CDDGNet/FedProx_train.py $COMMON --source_ds NJDS LEVIR_CD SYSU --target_ds WHU
-python /root/re1_fed_cd/CDDGNet/FedProx_train.py $COMMON --source_ds WHU LEVIR_CD SYSU --target_ds NJDS
-python /root/re1_fed_cd/CDDGNet/FedProx_train.py $COMMON --source_ds NJDS LEVIR_CD WHU --target_ds SYSU
-python /root/re1_fed_cd/CDDGNet/FedProx_train.py $COMMON --source_ds NJDS SYSU WHU --target_ds LEVIR_CD
+python /root/re1_fed_cd/CDDGNet/FedProx_train.py $COMMON --source_ds NJDS LEVIR_CD CDD --target_ds WHU
+python /root/re1_fed_cd/CDDGNet/FedProx_train.py $COMMON --source_ds WHU LEVIR_CD CDD --target_ds NJDS
+python /root/re1_fed_cd/CDDGNet/FedProx_train.py $COMMON --source_ds NJDS LEVIR_CD WHU --target_ds CDD
+python /root/re1_fed_cd/CDDGNet/FedProx_train.py $COMMON --source_ds NJDS CDD WHU --target_ds LEVIR_CD
 
 # CDDGNet FedNova (tau 归一化聚合)
-python /root/re1_fed_cd/CDDGNet/FedNova_train.py $COMMON --source_ds NJDS LEVIR_CD SYSU --target_ds WHU
-python /root/re1_fed_cd/CDDGNet/FedNova_train.py $COMMON --source_ds WHU LEVIR_CD SYSU --target_ds NJDS
-python /root/re1_fed_cd/CDDGNet/FedNova_train.py $COMMON --source_ds NJDS LEVIR_CD WHU --target_ds SYSU
-python /root/re1_fed_cd/CDDGNet/FedNova_train.py $COMMON --source_ds NJDS SYSU WHU --target_ds LEVIR_CD
+python /root/re1_fed_cd/CDDGNet/FedNova_train.py $COMMON --source_ds NJDS LEVIR_CD CDD --target_ds WHU
+python /root/re1_fed_cd/CDDGNet/FedNova_train.py $COMMON --source_ds WHU LEVIR_CD CDD --target_ds NJDS
+python /root/re1_fed_cd/CDDGNet/FedNova_train.py $COMMON --source_ds NJDS LEVIR_CD WHU --target_ds CDD
+python /root/re1_fed_cd/CDDGNet/FedNova_train.py $COMMON --source_ds NJDS CDD WHU --target_ds LEVIR_CD
 
 # CDDGNet centralized
-python /root/re1_fed_cd/CDDGNet/centralized_train.py $COMMON --source_ds NJDS LEVIR_CD SYSU --target_ds WHU
-python /root/re1_fed_cd/CDDGNet/centralized_train.py $COMMON --source_ds WHU LEVIR_CD SYSU --target_ds NJDS
-python /root/re1_fed_cd/CDDGNet/centralized_train.py $COMMON --source_ds NJDS LEVIR_CD WHU --target_ds SYSU
-python /root/re1_fed_cd/CDDGNet/centralized_train.py $COMMON --source_ds NJDS SYSU WHU --target_ds LEVIR_CD
+python /root/re1_fed_cd/CDDGNet/centralized_train.py $COMMON --source_ds NJDS LEVIR_CD CDD --target_ds WHU
+python /root/re1_fed_cd/CDDGNet/centralized_train.py $COMMON --source_ds WHU LEVIR_CD CDD --target_ds NJDS
+python /root/re1_fed_cd/CDDGNet/centralized_train.py $COMMON --source_ds NJDS LEVIR_CD WHU --target_ds CDD
+python /root/re1_fed_cd/CDDGNet/centralized_train.py $COMMON --source_ds NJDS CDD WHU --target_ds LEVIR_CD
