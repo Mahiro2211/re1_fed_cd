@@ -7,8 +7,6 @@ from CDDGNet.models.block.torch_wavelets import DWT_2D, IDWT_2D
 
 
 class CFAM(nn.Module):
-    
-
     def __init__(self, in_channels):
         super().__init__()
         self.in_channels = in_channels

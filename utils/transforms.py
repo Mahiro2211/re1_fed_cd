@@ -7,8 +7,6 @@ from PIL import Image, ImageEnhance, ImageOps
 
 
 class RandomSingleGeometric:
-    
-
     def __init__(self, probability=0.6):
         self.probability = probability
 
@@ -34,8 +32,6 @@ class RandomSingleGeometric:
 
 
 class RandomScaleCrop:
-    
-
     def __init__(self, probability=0.5, scale_range=(0.5, 1.5), fill=0):
         self.probability = probability
         self.scale_range = scale_range
@@ -81,8 +77,6 @@ class RandomScaleCrop:
 
 
 class ColorJitterSmall:
-    
-
     def __init__(self, enabled=False, probability=0.5):
         self.enabled = enabled
         self.probability = probability
@@ -106,8 +100,6 @@ class ColorJitterSmall:
 
 
 class RandomExchangeOrder:
-    
-
     def __init__(self, probability=0.3):
         self.probability = probability
 
@@ -119,11 +111,15 @@ class RandomExchangeOrder:
 
 
 class Normalize:
-    
-
     def __init__(self, mean=None, std=None, label_threshold=128):
-        self.mean = None if mean is None else np.asarray(mean, dtype=np.float32).reshape(3, 1, 1)
-        self.std = None if std is None else np.asarray(std, dtype=np.float32).reshape(3, 1, 1)
+        self.mean = (
+            None
+            if mean is None
+            else np.asarray(mean, dtype=np.float32).reshape(3, 1, 1)
+        )
+        self.std = (
+            None if std is None else np.asarray(std, dtype=np.float32).reshape(3, 1, 1)
+        )
         self.label_threshold = label_threshold
 
     def _normalize_image(self, image):
@@ -137,11 +133,11 @@ class Normalize:
         label = np.asarray(label)
         if label.ndim > 2:
             label = label[:, :, 2]
-        
+
         binary = (label >= self.label_threshold).astype(np.float32)
         padded = np.pad(binary, 1, mode="edge")
         neighborhood_sum = sum(
-            padded[dy:dy + binary.shape[0], dx:dx + binary.shape[1]]
+            padded[dy : dy + binary.shape[0], dx : dx + binary.shape[1]]
             for dy in range(3)
             for dx in range(3)
         )
@@ -168,15 +164,11 @@ class Normalize:
 
 
 class ToTensor:
-    
-
     def __call__(self, sample):
         return tuple(torch.from_numpy(item).float() for item in sample)
 
 
 class ResizeAndPad:
-    
-
     def __init__(self, target_size):
         if isinstance(target_size, int):
             target_size = (target_size, target_size)
@@ -200,35 +192,44 @@ class ResizeAndPad:
         )
 
 
-def build_transforms(mean=None, std=None, color_jitter=False, input_size=256, spatial_aug=True):
+def build_transforms(
+    mean=None, std=None, color_jitter=False, input_size=256, spatial_aug=True
+):
 
     normalize = Normalize(mean=mean, std=std, label_threshold=128)
     if spatial_aug:
-        train_transforms = transforms.Compose([
-            RandomSingleGeometric(probability=0.6),
-            RandomScaleCrop(probability=0.5),
-            ColorJitterSmall(enabled=color_jitter, probability=0.5),
-            RandomExchangeOrder(probability=0.3),
-            normalize,
-            ToTensor(),
-        ])
+        train_transforms = transforms.Compose(
+            [
+                RandomSingleGeometric(probability=0.6),
+                RandomScaleCrop(probability=0.5),
+                ColorJitterSmall(enabled=color_jitter, probability=0.5),
+                RandomExchangeOrder(probability=0.3),
+                normalize,
+                ToTensor(),
+            ]
+        )
     else:
         # SAM-prior mode: priors are computed on the original image grid, so any
         # spatial op (flip/crop/swap) would desync image and prior. Color-only aug
         # keeps them aligned; priors are loaded as tensors and skip transforms.
-        train_transforms = transforms.Compose([
-            ColorJitterSmall(enabled=color_jitter, probability=0.5),
+        train_transforms = transforms.Compose(
+            [
+                ColorJitterSmall(enabled=color_jitter, probability=0.5),
+                normalize,
+                ToTensor(),
+            ]
+        )
+    eval_transforms = transforms.Compose([normalize, ToTensor()])
+    inference_transforms = transforms.Compose(
+        [
+            ResizeAndPad(input_size),
             normalize,
             ToTensor(),
-        ])
-    eval_transforms = transforms.Compose([normalize, ToTensor()])
-    inference_transforms = transforms.Compose([
-        ResizeAndPad(input_size),
-        normalize,
-        ToTensor(),
-    ])
+        ]
+    )
     return train_transforms, eval_transforms, inference_transforms
 
 
-
-with_augment_transforms, without_augment_transforms, infer_transforms = build_transforms()
+with_augment_transforms, without_augment_transforms, infer_transforms = (
+    build_transforms()
+)

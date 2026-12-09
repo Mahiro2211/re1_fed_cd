@@ -138,8 +138,13 @@ class CurveAccumulator:
     N_THRESHOLDS = 101
     N_BINS = 10
 
-    def __init__(self, max_pixels_per_batch=100_000, max_reservoir=100_000,
-                 max_scatter=4096, pixels_per_batch_reservoir=4096):
+    def __init__(
+        self,
+        max_pixels_per_batch=100_000,
+        max_reservoir=100_000,
+        max_scatter=4096,
+        pixels_per_batch_reservoir=4096,
+    ):
         self.thresholds = np.linspace(0.0, 1.0, self.N_THRESHOLDS)
         self.counts = np.zeros((self.N_THRESHOLDS, 4), dtype=np.int64)
         self.bin_count = np.zeros(self.N_BINS, dtype=np.int64)
@@ -168,8 +173,9 @@ class CurveAccumulator:
 
         # unbiased pixel subsampling keeps the sweep cheap on large batches
         if flat_prob.size > self.max_pixels_per_batch:
-            idx = self._rng.choice(flat_prob.size, self.max_pixels_per_batch,
-                                   replace=False)
+            idx = self._rng.choice(
+                flat_prob.size, self.max_pixels_per_batch, replace=False
+            )
             idx.sort()
             p, l = flat_prob[idx], flat_label[idx]
         else:
@@ -210,7 +216,10 @@ class CurveAccumulator:
         return precision, recall
 
     def roc_curve(self):
-        fp, tn = self.counts[:, 1].astype(np.float64), self.counts[:, 3].astype(np.float64)
+        fp, tn = (
+            self.counts[:, 1].astype(np.float64),
+            self.counts[:, 3].astype(np.float64),
+        )
         _, recall = self.pr_curve()
         return fp / np.maximum(fp + tn, 1e-12), recall
 
@@ -239,7 +248,9 @@ class AimLogger:
         flush_panels(...)      gallery now or later (e.g. when a new best F1)
     """
 
-    def __init__(self, opt=None, run_dir=None, enabled=True, experiment=None, repo=None):
+    def __init__(
+        self, opt=None, run_dir=None, enabled=True, experiment=None, repo=None
+    ):
         self.enabled = bool(enabled) and AIM_AVAILABLE and plt is not None
         if self.enabled and getattr(opt, "disable_aim", False):
             self.enabled = False
@@ -304,8 +315,13 @@ class AimLogger:
         if not self.enabled:
             return
         try:
-            self.run.track(_to_float(value), name=name, step=int(step),
-                           epoch=epoch, context=context or {})
+            self.run.track(
+                _to_float(value),
+                name=name,
+                step=int(step),
+                epoch=epoch,
+                context=context or {},
+            )
         except Exception as exc:
             self._warn(exc)
 
@@ -316,16 +332,19 @@ class AimLogger:
         self.global_step += 1
         context = {"subset": "train"}
         for key, value in losses.items():
-            self.track_scalar("loss/{}".format(key), value, step=step,
-                              epoch=epoch, context=context)
+            self.track_scalar(
+                "loss/{}".format(key), value, step=step, epoch=epoch, context=context
+            )
         if grad_norm is not None:
-            self.track_scalar("grad/norm", grad_norm, step=step, epoch=epoch,
-                              context=context)
+            self.track_scalar(
+                "grad/norm", grad_norm, step=step, epoch=epoch, context=context
+            )
 
     def track_epoch_scalars(self, metrics, epoch, context=None):
         for key, value in metrics.items():
-            self.track_scalar(key, value, step=epoch, epoch=epoch,
-                              context=context or {})
+            self.track_scalar(
+                key, value, step=epoch, epoch=epoch, context=context or {}
+            )
 
     def log_text(self, text, name, step=0, epoch=None):
         if not self.enabled:
@@ -352,8 +371,12 @@ class AimLogger:
             return
         self.track_scalar("metrics/best", metric, step=epoch, epoch=epoch)
         try:
-            self.run.track(Text("{}\nF1: {:.5f}".format(path, _to_float(metric))),
-                           name="text/best_checkpoint", step=int(epoch), epoch=epoch)
+            self.run.track(
+                Text("{}\nF1: {:.5f}".format(path, _to_float(metric))),
+                name="text/best_checkpoint",
+                step=int(epoch),
+                epoch=epoch,
+            )
             self.run["best_checkpoint"] = str(path)
         except Exception as exc:
             self._warn(exc)
@@ -409,36 +432,63 @@ class AimLogger:
                     "diffs": [_diff_to_map(diff) for diff in diffs] if diffs else None,
                 }
             else:
-                have = int(np.count_nonzero(
-                    [g.astype(bool).any() for g in self._stash["gt"][0]]))
+                have = int(
+                    np.count_nonzero(
+                        [g.astype(bool).any() for g in self._stash["gt"][0]]
+                    )
+                )
                 need = self.vis_samples - have
                 if need > 0:
-                    sel = [i for i in range(batch)
-                           if bool(labels[0][i].detach().cpu().numpy().astype(bool).any())][:need]
+                    sel = [
+                        i
+                        for i in range(batch)
+                        if bool(labels[0][i].detach().cpu().numpy().astype(bool).any())
+                    ][:need]
                     if sel:
                         idx = np.asarray(sel)
 
                         def take(t, dtype):
-                            return None if t is None else _as_numpy(t[idx]).astype(dtype)
+                            return (
+                                None if t is None else _as_numpy(t[idx]).astype(dtype)
+                            )
 
                         self._stash["img1"] = np.concatenate(
-                            [self._stash["img1"], _as_numpy(img1[idx]).astype(np.float32)])
+                            [
+                                self._stash["img1"],
+                                _as_numpy(img1[idx]).astype(np.float32),
+                            ]
+                        )
                         self._stash["img2"] = np.concatenate(
-                            [self._stash["img2"], _as_numpy(img2[idx]).astype(np.float32)])
+                            [
+                                self._stash["img2"],
+                                _as_numpy(img2[idx]).astype(np.float32),
+                            ]
+                        )
                         for h in range(len(self._stash["gt"])):
                             self._stash["gt"][h] = np.concatenate(
-                                [self._stash["gt"][h], take(labels[h], np.uint8)])
+                                [self._stash["gt"][h], take(labels[h], np.uint8)]
+                            )
                             self._stash["pred"][h] = np.concatenate(
-                                [self._stash["pred"][h], take(preds[h], np.uint8)])
-                            if self._stash["prob"][h] is not None and probs[h] is not None:
+                                [self._stash["pred"][h], take(preds[h], np.uint8)]
+                            )
+                            if (
+                                self._stash["prob"][h] is not None
+                                and probs[h] is not None
+                            ):
                                 self._stash["prob"][h] = np.concatenate(
-                                    [self._stash["prob"][h], take(probs[h], np.float32)])
+                                    [self._stash["prob"][h], take(probs[h], np.float32)]
+                                )
                         self._stash["names"].extend(
-                            str(names[i]) for i in sel if names is not None)
+                            str(names[i]) for i in sel if names is not None
+                        )
             self._stash_batches += 1
-            have = int(np.count_nonzero(
-                [g.astype(bool).any() for g in self._stash["gt"][0]]))
-            if have >= self.vis_samples or self._stash_batches >= self._stash_max_batches:
+            have = int(
+                np.count_nonzero([g.astype(bool).any() for g in self._stash["gt"][0]])
+            )
+            if (
+                have >= self.vis_samples
+                or self._stash_batches >= self._stash_max_batches
+            ):
                 self._finalize_stash_selection()
         except Exception as exc:
             self._warn(exc)
@@ -459,7 +509,8 @@ class AimLogger:
             head0 = self._stash["gt"][0] if self._stash["gt"] else None
             if head0 is not None:
                 self._diff_idx = next(
-                    (i for i, g in enumerate(head0) if g.astype(bool).any()), 0)
+                    (i for i, g in enumerate(head0) if g.astype(bool).any()), 0
+                )
             self._diff_name = self._stash["names"][self._diff_idx]
 
     def _refresh_val_batch(self, preds, probs, names, diffs=None):
@@ -486,12 +537,17 @@ class AimLogger:
                 overwrite(self._stash["prob"][h], probs[h], np.float32)
 
         if diffs is not None and self._diff_name is not None:
-            i = next((k for k, name in enumerate(names or [])
-                      if str(name) == self._diff_name), None)
+            i = next(
+                (
+                    k
+                    for k, name in enumerate(names or [])
+                    if str(name) == self._diff_name
+                ),
+                None,
+            )
             if i is not None:
                 self._stash["diffs"] = [
-                    None if d is None else _diff_to_map(d[i:i + 1])
-                    for d in diffs
+                    None if d is None else _diff_to_map(d[i : i + 1]) for d in diffs
                 ]
 
     def flush_panels(self, epoch, dataset, force=False):
@@ -510,16 +566,25 @@ class AimLogger:
             heads = (0, 1) if self.dual_label else (0,)
             for head in heads:
                 fig = self._figure_panels(self._stash, head, epoch, dataset)
-                self._track_raster(fig, "viz/sample_panels", step, epoch,
-                                   {"subset": dataset, "head": "label{}".format(head + 1)})
-            if self._stash["diffs"] and any(d is not None for d in self._stash["diffs"]):
+                self._track_raster(
+                    fig,
+                    "viz/sample_panels",
+                    step,
+                    epoch,
+                    {"subset": dataset, "head": "label{}".format(head + 1)},
+                )
+            if self._stash["diffs"] and any(
+                d is not None for d in self._stash["diffs"]
+            ):
                 gt = None
                 if self._stash["gt"] and self._stash["gt"][0] is not None:
                     gt = self._stash["gt"][0][getattr(self, "_diff_idx", 0)]
                 fig = self._figure_diffs(
-                    self._stash["diffs"], gt=gt, name=self._diff_name)
-                self._track_raster(fig, "viz/diff_features", step, epoch,
-                                   {"subset": dataset})
+                    self._stash["diffs"], gt=gt, name=self._diff_name
+                )
+                self._track_raster(
+                    fig, "viz/diff_features", step, epoch, {"subset": dataset}
+                )
         except Exception as exc:
             self._warn(exc)
 
@@ -535,22 +600,34 @@ class AimLogger:
     def _log_val_summary_impl(self, tn_fp_fn_tp, curve_acc, epoch, dataset):
         step = int(epoch) if epoch is not None else 0
         per_head = []
-        heads = (0, 1) if self.dual_label else (0,)  # head 2 duplicates head 1 otherwise
+        heads = (
+            (0, 1) if self.dual_label else (0,)
+        )  # head 2 duplicates head 1 otherwise
         for head in heads:
             tn, fp, fn, tp = (float(x) for x in tn_fp_fn_tp[head])
             values = _derived_metrics(tn, fp, fn, tp)
             per_head.append(values)
             context = {"subset": dataset, "head": "label{}".format(head + 1)}
             for name, value in values.items():
-                self.track_scalar("metrics/{}".format(name), value,
-                                  step=step, epoch=epoch, context=context)
+                self.track_scalar(
+                    "metrics/{}".format(name),
+                    value,
+                    step=step,
+                    epoch=epoch,
+                    context=context,
+                )
             self._log_confusion_matrix(tn, fp, fn, tp, step, epoch, context)
 
         mean_context = {"subset": dataset, "head": "mean"}
         for name in per_head[0]:
             value = float(np.mean([values[name] for values in per_head]))
-            self.track_scalar("metrics/{}".format(name), value,
-                              step=step, epoch=epoch, context=mean_context)
+            self.track_scalar(
+                "metrics/{}".format(name),
+                value,
+                step=step,
+                epoch=epoch,
+                context=mean_context,
+            )
 
         if curve_acc is None or not curve_acc.has_data:
             return
@@ -565,8 +642,13 @@ class AimLogger:
         if fig is None:
             return
         try:
-            self.run.track(_figure_to_image(fig), name=name, step=int(step),
-                           epoch=epoch, context=context)
+            self.run.track(
+                _figure_to_image(fig),
+                name=name,
+                step=int(step),
+                epoch=epoch,
+                context=context,
+            )
         except Exception as exc:
             self._warn(exc)
 
@@ -575,13 +657,19 @@ class AimLogger:
         if fig is None:
             return
         try:
-            self.run.track(Figure(fig), name=name, step=int(step), epoch=epoch,
-                           context=context)
+            self.run.track(
+                Figure(fig), name=name, step=int(step), epoch=epoch, context=context
+            )
         except Exception as exc:
             self._warn(exc)
             try:
-                self.run.track(_figure_to_image(fig), name=name, step=int(step),
-                               epoch=epoch, context=context)
+                self.run.track(
+                    _figure_to_image(fig),
+                    name=name,
+                    step=int(step),
+                    epoch=epoch,
+                    context=context,
+                )
             except Exception as exc2:
                 self._warn(exc2)
 
@@ -590,8 +678,7 @@ class AimLogger:
         """Prefer samples whose GT contains change; fill up with no-change ones."""
         total = stash["img1"].shape[0]
         has_change = [
-            i for i in range(total)
-            if bool(stash["gt"][head][i].astype(bool).any())
+            i for i in range(total) if bool(stash["gt"][head][i].astype(bool).any())
         ]
         rest = [i for i in range(total) if i not in set(has_change)]
         return (has_change + rest)[:want]
@@ -607,7 +694,11 @@ class AimLogger:
             img_b = denormalize(stash["img2"][idx], self.image_mean, self.image_std)
             gt = stash["gt"][head][idx].squeeze()
             pred = stash["pred"][head][idx].squeeze()
-            prob = stash["prob"][head][idx].squeeze() if stash["prob"][head] is not None else None
+            prob = (
+                stash["prob"][head][idx].squeeze()
+                if stash["prob"][head] is not None
+                else None
+            )
             overlay = error_overlay(pred, gt)
 
             tp = int(np.count_nonzero(pred.astype(bool) & gt.astype(bool)))
@@ -619,7 +710,9 @@ class AimLogger:
                 p = tp / max(tp + fp, 1)
                 r = tp / max(tp + fn, 1)
                 f1 = 2 * p * r / max(p + r, 1e-12)
-                stats = "P {:.3f} R {:.3f} F1 {:.3f} | FP {} FN {}".format(p, r, f1, fp, fn)
+                stats = "P {:.3f} R {:.3f} F1 {:.3f} | FP {} FN {}".format(
+                    p, r, f1, fp, fn
+                )
 
             for col in range(6):
                 ax = axes[row][col]
@@ -649,7 +742,8 @@ class AimLogger:
         head_label = "label{}".format(head + 1)
         fig.suptitle(
             "{} | epoch {} | {} | error: TP white, FP red, FN green".format(
-                dataset, epoch, head_label),
+                dataset, epoch, head_label
+            ),
             fontsize=9,
         )
         fig.tight_layout(rect=(0, 0, 1, 0.97))
@@ -659,8 +753,7 @@ class AimLogger:
         """Ground truth plus channel-mean wavelet difference feature heatmaps."""
         maps = [(i, d) for i, d in enumerate(diffs) if d is not None]
         n_cols = len(maps) + (1 if gt is not None else 0)
-        fig, axes = plt.subplots(1, n_cols, figsize=(4 * n_cols, 3.8),
-                                 squeeze=False)
+        fig, axes = plt.subplots(1, n_cols, figsize=(4 * n_cols, 3.8), squeeze=False)
         col = 0
         if gt is not None:
             ax = axes[0][col]
@@ -677,8 +770,12 @@ class AimLogger:
             ax.set_yticks([])
             fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
             col += 1
-        fig.suptitle("Wavelet difference features (sample 0{})".format(
-            ": {}".format(name) if name else ""), fontsize=9)
+        fig.suptitle(
+            "Wavelet difference features (sample 0{})".format(
+                ": {}".format(name) if name else ""
+            ),
+            fontsize=9,
+        )
         fig.tight_layout(rect=(0, 0, 1, 0.94))
         return fig
 
@@ -688,8 +785,14 @@ class AimLogger:
         fig, ax = plt.subplots(figsize=(4.2, 3.6))
         im = ax.imshow(norm, cmap="Blues", vmin=0, vmax=1)
         for (i, j), value in np.ndenumerate(matrix):
-            ax.text(j, i, "{:.3f}\n({:.0f})".format(norm[i, j], value),
-                    ha="center", va="center", fontsize=9)
+            ax.text(
+                j,
+                i,
+                "{:.3f}\n({:.0f})".format(norm[i, j], value),
+                ha="center",
+                va="center",
+                fontsize=9,
+            )
         ax.set_xticks([0, 1], ["pred 0", "pred 1"])
         ax.set_yticks([0, 1], ["gt 0", "gt 1"])
         ax.set_xlabel("Prediction")
@@ -702,23 +805,40 @@ class AimLogger:
     def _log_curve_figures(self, acc, step, epoch, context):
         precision, recall = acc.pr_curve()
         fpr, tpr = acc.roc_curve()
-        f1s = np.where(precision + recall > 0,
-                       2 * precision * recall / (precision + recall + 1e-12), 0.0)
+        f1s = np.where(
+            precision + recall > 0,
+            2 * precision * recall / (precision + recall + 1e-12),
+            0.0,
+        )
         best_idx = int(np.argmax(f1s))
         auc_pr = float(np.trapz(precision[::-1], recall[::-1]))
         auc_roc = float(np.trapz(tpr[::-1], fpr[::-1]))
-        self.track_scalar("metrics/auc_pr", auc_pr, step=step, epoch=epoch,
-                          context=context)
-        self.track_scalar("metrics/auc_roc", auc_roc, step=step, epoch=epoch,
-                          context=context)
-        self.track_scalar("metrics/best_threshold", float(acc.thresholds[best_idx]),
-                          step=step, epoch=epoch, context=context)
+        self.track_scalar(
+            "metrics/auc_pr", auc_pr, step=step, epoch=epoch, context=context
+        )
+        self.track_scalar(
+            "metrics/auc_roc", auc_roc, step=step, epoch=epoch, context=context
+        )
+        self.track_scalar(
+            "metrics/best_threshold",
+            float(acc.thresholds[best_idx]),
+            step=step,
+            epoch=epoch,
+            context=context,
+        )
 
         fig, ax = plt.subplots(figsize=(4.6, 3.8))
-        ax.plot(recall, precision, linewidth=1.8, label="PR (AUC {:.4f})".format(auc_pr))
-        ax.plot(recall[best_idx], precision[best_idx], "r*",
-                label="F1-opt t={:.2f} F1={:.4f}".format(acc.thresholds[best_idx],
-                                                          f1s[best_idx]))
+        ax.plot(
+            recall, precision, linewidth=1.8, label="PR (AUC {:.4f})".format(auc_pr)
+        )
+        ax.plot(
+            recall[best_idx],
+            precision[best_idx],
+            "r*",
+            label="F1-opt t={:.2f} F1={:.4f}".format(
+                acc.thresholds[best_idx], f1s[best_idx]
+            ),
+        )
         ax.set_xlabel("Recall")
         ax.set_ylabel("Precision")
         ax.set_xlim(0, 1)
@@ -746,14 +866,15 @@ class AimLogger:
         counts = acc.bin_count
         valid = counts > 0
         centers = (np.arange(CurveAccumulator.N_BINS) + 0.5) / CurveAccumulator.N_BINS
-        conf = np.divide(acc.bin_conf, counts, out=np.zeros_like(acc.bin_conf),
-                         where=valid)
-        accu = np.divide(acc.bin_acc, counts, out=np.zeros_like(acc.bin_acc),
-                         where=valid)
+        conf = np.divide(
+            acc.bin_conf, counts, out=np.zeros_like(acc.bin_conf), where=valid
+        )
+        accu = np.divide(
+            acc.bin_acc, counts, out=np.zeros_like(acc.bin_acc), where=valid
+        )
         fig, ax = plt.subplots(figsize=(4.6, 3.8))
         width = 0.9 / CurveAccumulator.N_BINS
-        ax.bar(centers[valid], accu[valid], width=width, alpha=0.6,
-               label="accuracy")
+        ax.bar(centers[valid], accu[valid], width=width, alpha=0.6, label="accuracy")
         ax.plot([0, 1], [0, 1], "--", color="gray", linewidth=1, label="perfect")
         ax.set_xlabel("Predicted confidence (P(change))")
         ax.set_ylabel("Empirical accuracy")
@@ -781,15 +902,22 @@ class AimLogger:
             ax.set_title("Change-ratio scatter (r={:.3f})".format(corr), fontsize=9)
             fig.tight_layout()
             self._track_plotly(fig, "viz/change_ratio_scatter", step, epoch, context)
-            self.track_scalar("metrics/change_ratio_corr", corr, step=step,
-                              epoch=epoch, context=context)
+            self.track_scalar(
+                "metrics/change_ratio_corr",
+                corr,
+                step=step,
+                epoch=epoch,
+                context=context,
+            )
 
         # foreground probability distribution (calibration over time)
         if acc.reservoir:
             try:
                 self.run.track(
                     Distribution(np.asarray(acc.reservoir, dtype=np.float32)),
-                    name="dist/prob_foreground", step=int(step), epoch=epoch,
+                    name="dist/prob_foreground",
+                    step=int(step),
+                    epoch=epoch,
                     context=context,
                 )
             except Exception as exc:

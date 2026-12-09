@@ -4,6 +4,7 @@
 New code should call precompute_priors.py with --teacher (default sam_vit_h,
 which reproduces the old behaviour exactly, including prior file format).
 """
+
 import runpy
 import sys
 import warnings
@@ -20,5 +21,9 @@ warnings.warn(
     DeprecationWarning,
     stacklevel=2,
 )
-print("[deprecation] use: analysis/precompute_priors.py (this wrapper forwards your args)")
-runpy.run_path(str(Path(__file__).resolve().parent / "precompute_priors.py"), run_name="__main__")
+print(
+    "[deprecation] use: analysis/precompute_priors.py (this wrapper forwards your args)"
+)
+runpy.run_path(
+    str(Path(__file__).resolve().parent / "precompute_priors.py"), run_name="__main__"
+)

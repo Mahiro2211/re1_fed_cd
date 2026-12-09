@@ -6,29 +6,29 @@
 # set -e: 任何一条失败立即停止
 set -e
 
-DS_ROOT=/root/autodl-tmp/cliped_ds/
-COMMON="--data_root ${DS_ROOT} --epochs 50 --batch_size 128 --num_workers 12 --fp16 True --amp_dtype bfloat16 --interval 1"
+DS_ROOT=~/dataset/cliped_ds/
+COMMON="--data_root ${DS_ROOT} --epochs 50 --batch_size 16 --num_workers 4 --fp16 True --amp_dtype bfloat16 --interval 1"
 
 # ChangeRWKV FedAvg
-python /root/re1_fed_cd/ChangeRWKV/FedAvg_train.py $COMMON --source_ds NJDS LEVIR_CD CDD --target_ds WHU
-python /root/re1_fed_cd/ChangeRWKV/FedAvg_train.py $COMMON --source_ds WHU LEVIR_CD CDD --target_ds NJDS
-python /root/re1_fed_cd/ChangeRWKV/FedAvg_train.py $COMMON --source_ds NJDS LEVIR_CD WHU --target_ds CDD
-python /root/re1_fed_cd/ChangeRWKV/FedAvg_train.py $COMMON --source_ds NJDS CDD WHU --target_ds LEVIR_CD
+python ~/re1_fed_cd/ChangeRWKV/FedAvg_train.py $COMMON --source_ds NJDS LEVIR_CD CDD --target_ds WHU
+python ~/re1_fed_cd/ChangeRWKV/FedAvg_train.py $COMMON --source_ds WHU LEVIR_CD CDD --target_ds NJDS
+python ~/re1_fed_cd/ChangeRWKV/FedAvg_train.py $COMMON --source_ds NJDS LEVIR_CD WHU --target_ds CDD
+python ~/re1_fed_cd/ChangeRWKV/FedAvg_train.py $COMMON --source_ds NJDS CDD WHU --target_ds LEVIR_CD
 
 # ChangeRWKV FedProx (proximal 项 mu=0.2 默认开启, 本地配方与 FedAvg 一致)
-python /root/re1_fed_cd/ChangeRWKV/FedProx_train.py $COMMON --source_ds NJDS LEVIR_CD CDD --target_ds WHU
-python /root/re1_fed_cd/ChangeRWKV/FedProx_train.py $COMMON --source_ds WHU LEVIR_CD CDD --target_ds NJDS
-python /root/re1_fed_cd/ChangeRWKV/FedProx_train.py $COMMON --source_ds NJDS LEVIR_CD WHU --target_ds CDD
-python /root/re1_fed_cd/ChangeRWKV/FedProx_train.py $COMMON --source_ds NJDS CDD WHU --target_ds LEVIR_CD
+python ~/re1_fed_cd/ChangeRWKV/FedProx_train.py $COMMON --source_ds NJDS LEVIR_CD CDD --target_ds WHU
+python ~/re1_fed_cd/ChangeRWKV/FedProx_train.py $COMMON --source_ds WHU LEVIR_CD CDD --target_ds NJDS
+python ~/re1_fed_cd/ChangeRWKV/FedProx_train.py $COMMON --source_ds NJDS LEVIR_CD WHU --target_ds CDD
+python ~/re1_fed_cd/ChangeRWKV/FedProx_train.py $COMMON --source_ds NJDS CDD WHU --target_ds LEVIR_CD
 
 # ChangeRWKV FedNova (tau 归一化聚合)
-python /root/re1_fed_cd/ChangeRWKV/FedNova_train.py $COMMON --source_ds NJDS LEVIR_CD CDD --target_ds WHU
-python /root/re1_fed_cd/ChangeRWKV/FedNova_train.py $COMMON --source_ds WHU LEVIR_CD CDD --target_ds NJDS
-python /root/re1_fed_cd/ChangeRWKV/FedNova_train.py $COMMON --source_ds NJDS LEVIR_CD WHU --target_ds CDD
-python /root/re1_fed_cd/ChangeRWKV/FedNova_train.py $COMMON --source_ds NJDS CDD WHU --target_ds LEVIR_CD
+python ~/re1_fed_cd/ChangeRWKV/FedNova_train.py $COMMON --source_ds NJDS LEVIR_CD CDD --target_ds WHU
+python ~/re1_fed_cd/ChangeRWKV/FedNova_train.py $COMMON --source_ds WHU LEVIR_CD CDD --target_ds NJDS
+python ~/re1_fed_cd/ChangeRWKV/FedNova_train.py $COMMON --source_ds NJDS LEVIR_CD WHU --target_ds CDD
+python ~/re1_fed_cd/ChangeRWKV/FedNova_train.py $COMMON --source_ds NJDS CDD WHU --target_ds LEVIR_CD
 
 # ChangeRWKV centralized
-python /root/re1_fed_cd/ChangeRWKV/centralized_train.py $COMMON --source_ds NJDS LEVIR_CD CDD --target_ds WHU
-python /root/re1_fed_cd/ChangeRWKV/centralized_train.py $COMMON --source_ds WHU LEVIR_CD CDD --target_ds NJDS
-python /root/re1_fed_cd/ChangeRWKV/centralized_train.py $COMMON --source_ds NJDS LEVIR_CD WHU --target_ds CDD
-python /root/re1_fed_cd/ChangeRWKV/centralized_train.py $COMMON --source_ds NJDS CDD WHU --target_ds LEVIR_CD
+python ~/re1_fed_cd/ChangeRWKV/centralized_train.py $COMMON --source_ds NJDS LEVIR_CD CDD --target_ds WHU
+python ~/re1_fed_cd/ChangeRWKV/centralized_train.py $COMMON --source_ds WHU LEVIR_CD CDD --target_ds NJDS
+python ~/re1_fed_cd/ChangeRWKV/centralized_train.py $COMMON --source_ds NJDS LEVIR_CD WHU --target_ds CDD
+python ~/re1_fed_cd/ChangeRWKV/centralized_train.py $COMMON --source_ds NJDS CDD WHU --target_ds LEVIR_CD

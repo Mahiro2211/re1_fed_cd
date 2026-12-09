@@ -10,8 +10,6 @@ from CDDGNet.models.block.torch_wavelets import DWT_2D, IDWT_2D
 
 
 class SiameseTopDownDecoder(nn.Module):
-    
-
     def __init__(self, channels):
         super().__init__()
         c1, c2, c3, c4 = channels
@@ -41,27 +39,20 @@ class SiameseTopDownDecoder(nn.Module):
 
 
 class WaveletDifferenceFusion(nn.Module):
-    
-
     def __init__(self, channels, bottleneck_ratio=4):
         super().__init__()
         self.dwt = DWT_2D(wave="haar")
         self.idwt = IDWT_2D(wave="haar")
         self.wavelet_refiners = nn.ModuleList(
-            DWTC(channel * 4, bottleneck_ratio=bottleneck_ratio)
-            for channel in channels
+            DWTC(channel * 4, bottleneck_ratio=bottleneck_ratio) for channel in channels
         )
         if bottleneck_ratio > 0:
             self.wavelet_fusers = nn.ModuleList(
-                BottleneckConvRelu(
-                    channel * 8, channel * 4, ratio=bottleneck_ratio
-                )
+                BottleneckConvRelu(channel * 8, channel * 4, ratio=bottleneck_ratio)
                 for channel in channels
             )
             self.output_fusers = nn.ModuleList(
-                BottleneckConvRelu(
-                    channel * 2, channel, ratio=bottleneck_ratio
-                )
+                BottleneckConvRelu(channel * 2, channel, ratio=bottleneck_ratio)
                 for channel in channels
             )
         else:
@@ -101,7 +92,9 @@ class WaveletDifferenceFusion(nn.Module):
             wavelet_b = refiner(self.dwt(feature_b_for_dwt))
             wavelet_difference = wavelet_fuser(torch.cat((wavelet_a, wavelet_b), dim=1))
             wavelet_difference = self.idwt(wavelet_difference)
-            wavelet_difference = wavelet_difference[..., :original_height, :original_width]
+            wavelet_difference = wavelet_difference[
+                ..., :original_height, :original_width
+            ]
             fused_differences.append(
                 output_fuser(torch.cat((spatial_difference, wavelet_difference), dim=1))
             )
@@ -109,8 +102,6 @@ class WaveletDifferenceFusion(nn.Module):
 
 
 class WeightedMultiScaleFusion(nn.Module):
-    
-
     def __init__(self, channels, output_channels):
         super().__init__()
         self.projections = nn.ModuleList(
@@ -132,13 +123,13 @@ class WeightedMultiScaleFusion(nn.Module):
         ]
         positive_weights = F.relu(self.weights)
         normalized_weights = positive_weights / (positive_weights.sum() + 1e-6)
-        fused = sum(weight * feature for weight, feature in zip(normalized_weights, projected))
+        fused = sum(
+            weight * feature for weight, feature in zip(normalized_weights, projected)
+        )
         return self.output(fused)
 
 
 class FPNNeck(nn.Module):
-    
-
     def __init__(
         self,
         inplanes,
@@ -175,7 +166,9 @@ class FPNNeck(nn.Module):
         decoded_a[2], decoded_a[3], decoded_b[2], decoded_b[3] = dropped
 
         if self.wavelet_fusion is not None:
-            fused_differences, raw_differences = self.wavelet_fusion(decoded_a, decoded_b)
+            fused_differences, raw_differences = self.wavelet_fusion(
+                decoded_a, decoded_b
+            )
         else:
             raw_differences = tuple(
                 torch.abs(feature_a - feature_b)

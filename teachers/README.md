@@ -30,22 +30,33 @@
 from pathlib import Path
 from teachers import REPO_ROOT, TeacherSpec, register
 
+
 def _build_encoder(checkpoint):
     def build(device):
         # 重依赖 import 放在工厂内部
-        student = torch.hub.load('facebookresearch/dinov2', 'dinov2_vitb14').to(device).eval()
+        student = (
+            torch.hub.load("facebookresearch/dinov2", "dinov2_vitb14").to(device).eval()
+        )
+
         class Encoder:
             last_input_size = None
-            def __call__(self, img_uint8_rgb):        # HWC uint8 → [1, C, h, w]
+
+            def __call__(self, img_uint8_rgb):  # HWC uint8 → [1, C, h, w]
                 ...  # 预处理 + forward + reshape 成空间特征图
+
         return Encoder()
+
     return build
 
-register(TeacherSpec(
-    name='dinov2_vitb14', feature_dim=768,
-    checkpoint=REPO_ROOT / 'dinov2_vitb14_pretrain.pth',
-    build_encoder=_build_encoder(REPO_ROOT / 'dinov2_vitb14_pretrain.pth'),
-))
+
+register(
+    TeacherSpec(
+        name="dinov2_vitb14",
+        feature_dim=768,
+        checkpoint=REPO_ROOT / "dinov2_vitb14_pretrain.pth",
+        build_encoder=_build_encoder(REPO_ROOT / "dinov2_vitb14_pretrain.pth"),
+    )
+)
 ```
 
 **2. 注册** —— 在 `teachers/__init__.py` 底部加一行 `from teachers import dinov2  # noqa`
@@ -77,18 +88,23 @@ f1/f2 是**分时相**、stride-4 的学生特征图（与先验网格对齐，�
 ```python
 from utils.distillation import STUDENT_ADAPTERS
 
+
 class MyStudentAdapter:
-    name = 'my_student'
-    def student_dim(self, opt): return 32
+    name = "my_student"
+
+    def student_dim(self, opt):
+        return 32
+
     def features(self, model, im1, im2):
-        probe = _NeckInputProbe(model.some_module)   # 见 utils/distillation.py
+        probe = _NeckInputProbe(model.some_module)  # 见 utils/distillation.py
         try:
             output = model(im1, im2)
         finally:
             probe.remove()
         return output, probe.captured[0], probe.captured[1]
 
-STUDENT_ADAPTERS['my_student'] = MyStudentAdapter
+
+STUDENT_ADAPTERS["my_student"] = MyStudentAdapter
 ```
 
 **2. 训练器里传适配器名**：`--student_adapter my_student`（或让 `get_distill_adapter`
@@ -116,12 +132,15 @@ DINOv3 权重在 `dinov3_weight/`（HF transformers 格式目录，ViT-L/16 卫�
 ## 训练器接线参考（6 行）
 
 ```python
-adapter  = get_distill_adapter(opt)                  # 无先验时 None
-distiller = build_distiller(opt, logger=logger)      # 无先验时 None
+adapter = get_distill_adapter(opt)  # 无先验时 None
+distiller = build_distiller(opt, logger=logger)  # 无先验时 None
 if distiller is not None:
     distiller = distiller.to(opt.device)
 optimizer = torch.optim.AdamW(
-    list(model.parameters()) + (list(distiller.parameters()) if distiller is not None else []), ...)
+    list(model.parameters())
+    + (list(distiller.parameters()) if distiller is not None else []),
+    ...,
+)
 # 训练循环里:
 output, f1, f2 = adapter.features(model, im1, im2)
 d_loss = (distiller(f1, t1_prior) + distiller(f2, t2_prior)) / 2

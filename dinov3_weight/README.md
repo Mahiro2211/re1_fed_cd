@@ -112,7 +112,7 @@ image = load_image(url)
 
 feature_extractor = pipeline(
     model="facebook/dinov3-vitl16-pretrain-sat493m",
-    task="image-feature-extraction", 
+    task="image-feature-extraction",
 )
 features = feature_extractor(image)
 ```
@@ -128,8 +128,8 @@ image = load_image(url)
 pretrained_model_name = "facebook/dinov3-vitl16-pretrain-sat493m"
 processor = AutoImageProcessor.from_pretrained(pretrained_model_name)
 model = AutoModel.from_pretrained(
-    pretrained_model_name, 
-    device_map="auto", 
+    pretrained_model_name,
+    device_map="auto",
 )
 
 inputs = processor(images=image, return_tensors="pt").to(model.device)

@@ -40,9 +40,7 @@ class SiameseVRWKV(nn.Module):
     def __init__(self, size="small", base_channels=32, img_size=256, drop_path=0.05):
         super().__init__()
         if size not in self.SIZE_CONFIG:
-            raise ValueError(
-                "size must be one of {}".format(tuple(self.SIZE_CONFIG))
-            )
+            raise ValueError("size must be one of {}".format(tuple(self.SIZE_CONFIG)))
         if base_channels <= 0:
             raise ValueError("base_channels must be greater than zero")
         self.size = size
@@ -56,7 +54,7 @@ class SiameseVRWKV(nn.Module):
             drop_path=drop_path,
         )
         self.adapters = nn.ModuleList(
-            ConvNormAct(dim_in, base_channels * 2 ** level, kernel_size=1)
+            ConvNormAct(dim_in, base_channels * 2**level, kernel_size=1)
             for level, dim_in in enumerate(self.embed_dims)
         )
 
@@ -80,6 +78,12 @@ class SiameseVRWKV(nn.Module):
             branch_a.append(adapter(feature[:batch]))
             branch_b.append(adapter(feature[batch:]))
         return (
-            branch_a[0], branch_a[1], branch_a[2], branch_a[3],
-            branch_b[0], branch_b[1], branch_b[2], branch_b[3],
+            branch_a[0],
+            branch_a[1],
+            branch_a[2],
+            branch_a[3],
+            branch_b[0],
+            branch_b[1],
+            branch_b[2],
+            branch_b[3],
         )

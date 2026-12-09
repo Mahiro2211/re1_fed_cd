@@ -14,6 +14,7 @@ The wkv kernel is CUDA-only and asserts T <= T_MAX; with the default attn
 stages (3, 4) the binding constraint is stage3, T = (img/8)^2, so the input
 size must be <= 256x256.
 """
+
 import math
 import os
 from functools import partial
@@ -41,11 +42,22 @@ _wkv_cuda = None  # compiled lazily on first WKV use; importing this module stay
 def _get_wkv_cuda():
     global _wkv_cuda
     if _wkv_cuda is None:
-        _wkv_cuda = load(name="vrwkv_wkv",
-                         sources=[os.path.join(_CUDA_DIR, "wkv_op.cpp"),
-                                  os.path.join(_CUDA_DIR, "wkv_cuda.cu")], verbose=True,
-                         extra_cuda_cflags=['-res-usage', '--maxrregcount 60', '--use_fast_math', '-O3',
-                                            '-Xptxas -O3', f'-DTmax={T_MAX}'])
+        _wkv_cuda = load(
+            name="vrwkv_wkv",
+            sources=[
+                os.path.join(_CUDA_DIR, "wkv_op.cpp"),
+                os.path.join(_CUDA_DIR, "wkv_cuda.cu"),
+            ],
+            verbose=True,
+            extra_cuda_cflags=[
+                "-res-usage",
+                "--maxrregcount 60",
+                "--use_fast_math",
+                "-O3",
+                "-Xptxas -O3",
+                f"-DTmax={T_MAX}",
+            ],
+        )
     return _wkv_cuda
 
 
@@ -58,14 +70,14 @@ class WKV(torch.autograd.Function):
         assert T <= T_MAX
         assert B * C % min(C, 1024) == 0
 
-        half_mode = (w.dtype == torch.half)
-        bf_mode = (w.dtype == torch.bfloat16)
+        half_mode = w.dtype == torch.half
+        bf_mode = w.dtype == torch.bfloat16
         ctx.save_for_backward(w, u, k, v)
         w = w.float().contiguous()
         u = u.float().contiguous()
         k = k.float().contiguous()
         v = v.float().contiguous()
-        y = torch.empty((B, T, C), device='cuda', memory_format=torch.contiguous_format)
+        y = torch.empty((B, T, C), device="cuda", memory_format=torch.contiguous_format)
         _get_wkv_cuda().forward(B, T, C, w, u, k, v, y)
         if half_mode:
             y = y.half()
@@ -81,19 +93,26 @@ class WKV(torch.autograd.Function):
         assert T <= T_MAX
         assert B * C % min(C, 1024) == 0
         w, u, k, v = ctx.saved_tensors
-        gw = torch.zeros((B, C), device='cuda').contiguous()
-        gu = torch.zeros((B, C), device='cuda').contiguous()
-        gk = torch.zeros((B, T, C), device='cuda').contiguous()
-        gv = torch.zeros((B, T, C), device='cuda').contiguous()
-        half_mode = (w.dtype == torch.half)
-        bf_mode = (w.dtype == torch.bfloat16)
-        _get_wkv_cuda().backward(B, T, C,
-                          w.float().contiguous(),
-                          u.float().contiguous(),
-                          k.float().contiguous(),
-                          v.float().contiguous(),
-                          gy.float().contiguous(),
-                          gw, gu, gk, gv)
+        gw = torch.zeros((B, C), device="cuda").contiguous()
+        gu = torch.zeros((B, C), device="cuda").contiguous()
+        gk = torch.zeros((B, T, C), device="cuda").contiguous()
+        gv = torch.zeros((B, T, C), device="cuda").contiguous()
+        half_mode = w.dtype == torch.half
+        bf_mode = w.dtype == torch.bfloat16
+        _get_wkv_cuda().backward(
+            B,
+            T,
+            C,
+            w.float().contiguous(),
+            u.float().contiguous(),
+            k.float().contiguous(),
+            v.float().contiguous(),
+            gy.float().contiguous(),
+            gw,
+            gu,
+            gk,
+            gv,
+        )
         if half_mode:
             gw = torch.sum(gw.half(), dim=0)
             gu = torch.sum(gu.half(), dim=0)
@@ -101,7 +120,15 @@ class WKV(torch.autograd.Function):
         elif bf_mode:
             gw = torch.sum(gw.bfloat16(), dim=0)
             gu = torch.sum(gu.bfloat16(), dim=0)
-            return (None, None, None, gw.bfloat16(), gu.bfloat16(), gk.bfloat16(), gv.bfloat16())
+            return (
+                None,
+                None,
+                None,
+                gw.bfloat16(),
+                gu.bfloat16(),
+                gk.bfloat16(),
+                gv.bfloat16(),
+            )
         else:
             gw = torch.sum(gw, dim=0)
             gu = torch.sum(gu, dim=0)
@@ -112,22 +139,32 @@ def RUN_CUDA(B, T, C, w, u, k, v):
     return WKV.apply(B, T, C, w.cuda(), u.cuda(), k.cuda(), v.cuda())
 
 
-def q_shift(input, shift_pixel=1, gamma=1/4, patch_resolution=None):
-    assert gamma <= 1/4
+def q_shift(input, shift_pixel=1, gamma=1 / 4, patch_resolution=None):
+    assert gamma <= 1 / 4
     B, N, C = input.shape
-    input = input.transpose(1, 2).reshape(B, C, patch_resolution[0], patch_resolution[1])
+    input = input.transpose(1, 2).reshape(
+        B, C, patch_resolution[0], patch_resolution[1]
+    )
     B, C, H, W = input.shape
     output = torch.zeros_like(input)
-    output[:, 0:int(C*gamma), :, shift_pixel:W] = input[:, 0:int(C*gamma), :, 0:W-shift_pixel]
-    output[:, int(C*gamma):int(C*gamma*2), :, 0:W-shift_pixel] = input[:, int(C*gamma):int(C*gamma*2), :, shift_pixel:W]
-    output[:, int(C*gamma*2):int(C*gamma*3), shift_pixel:H, :] = input[:, int(C*gamma*2):int(C*gamma*3), 0:H-shift_pixel, :]
-    output[:, int(C*gamma*3):int(C*gamma*4), 0:H-shift_pixel, :] = input[:, int(C*gamma*3):int(C*gamma*4), shift_pixel:H, :]
-    output[:, int(C*gamma*4):, ...] = input[:, int(C*gamma*4):, ...]
+    output[:, 0 : int(C * gamma), :, shift_pixel:W] = input[
+        :, 0 : int(C * gamma), :, 0 : W - shift_pixel
+    ]
+    output[:, int(C * gamma) : int(C * gamma * 2), :, 0 : W - shift_pixel] = input[
+        :, int(C * gamma) : int(C * gamma * 2), :, shift_pixel:W
+    ]
+    output[:, int(C * gamma * 2) : int(C * gamma * 3), shift_pixel:H, :] = input[
+        :, int(C * gamma * 2) : int(C * gamma * 3), 0 : H - shift_pixel, :
+    ]
+    output[:, int(C * gamma * 3) : int(C * gamma * 4), 0 : H - shift_pixel, :] = input[
+        :, int(C * gamma * 3) : int(C * gamma * 4), shift_pixel:H, :
+    ]
+    output[:, int(C * gamma * 4) :, ...] = input[:, int(C * gamma * 4) :, ...]
     return output.flatten(2).transpose(1, 2)
 
 
 class VRWKV_SpatialMix(nn.Module):
-    def __init__(self, n_embd, channel_gamma=1/4, shift_pixel=1):
+    def __init__(self, n_embd, channel_gamma=1 / 4, shift_pixel=1):
         super().__init__()
         self.n_embd = n_embd
         attn_sz = n_embd
@@ -184,8 +221,9 @@ class VRWKV_SpatialMix(nn.Module):
 
 
 class VRWKV_ChannelMix(nn.Module):
-    def __init__(self, n_embd, channel_gamma=1/4, shift_pixel=1, hidden_rate=2,
-                 key_norm=True):
+    def __init__(
+        self, n_embd, channel_gamma=1 / 4, shift_pixel=1, hidden_rate=2, key_norm=True
+    ):
         super().__init__()
         self.n_embd = n_embd
         self._init_weights()
@@ -230,7 +268,7 @@ class VRWKV_ChannelMix(nn.Module):
 
 
 class SE(nn.Module):
-    """ Squeeze-and-Excitation w/ specific features for EfficientNet/MobileNet family
+    """Squeeze-and-Excitation w/ specific features for EfficientNet/MobileNet family
 
     Args:
         in_chs (int): input channels to layer
@@ -242,14 +280,14 @@ class SE(nn.Module):
     """
 
     def __init__(
-            self,
-            in_chs: int,
-            rd_ratio: float = 0.25,
-            rd_channels: Optional[int] = None,
-            act_layer=nn.ReLU,
-            gate_layer=nn.Sigmoid,
-            force_act_layer=None,
-            rd_round_fn=None,
+        self,
+        in_chs: int,
+        rd_ratio: float = 0.25,
+        rd_channels: Optional[int] = None,
+        act_layer=nn.ReLU,
+        gate_layer=nn.Sigmoid,
+        force_act_layer=None,
+        rd_round_fn=None,
     ):
         super(SE, self).__init__()
         if rd_channels is None:
@@ -270,33 +308,71 @@ class SE(nn.Module):
 
 
 class iR_RWKV(nn.Module):
-    def __init__(self, dim_in, dim_out, norm_in=True, has_skip=True, exp_ratio=1.0, norm_layer='bn_2d',
-                 act_layer='relu', dw_ks=3, stride=1, dilation=1, se_ratio=0.0,
-                 attn_s=True, drop_path=0., drop=0.,img_size=224, channel_gamma=1/4, shift_pixel=1):
+    def __init__(
+        self,
+        dim_in,
+        dim_out,
+        norm_in=True,
+        has_skip=True,
+        exp_ratio=1.0,
+        norm_layer="bn_2d",
+        act_layer="relu",
+        dw_ks=3,
+        stride=1,
+        dilation=1,
+        se_ratio=0.0,
+        attn_s=True,
+        drop_path=0.0,
+        drop=0.0,
+        img_size=224,
+        channel_gamma=1 / 4,
+        shift_pixel=1,
+    ):
         super().__init__()
         self.norm = get_norm(norm_layer)(dim_in) if norm_in else nn.Identity()
         dim_mid = int(dim_in * exp_ratio)
         self.ln1 = nn.LayerNorm(dim_mid)
         self.conv = ConvNormAct(dim_in, dim_mid, kernel_size=1)
         self.has_skip = (dim_in == dim_out and stride == 1) and has_skip
-        if attn_s==True:
+        if attn_s == True:
             self.att = VRWKV_SpatialMix(dim_mid, channel_gamma, shift_pixel)
-        self.se = SE(dim_mid, rd_ratio=se_ratio, act_layer=get_act(act_layer)) if se_ratio > 0.0 else nn.Identity()
+        self.se = (
+            SE(dim_mid, rd_ratio=se_ratio, act_layer=get_act(act_layer))
+            if se_ratio > 0.0
+            else nn.Identity()
+        )
         self.proj_drop = nn.Dropout(drop)
-        self.proj = ConvNormAct(dim_mid, dim_out, kernel_size=1, norm_layer='none', act_layer='none', inplace=inplace)
+        self.proj = ConvNormAct(
+            dim_mid,
+            dim_out,
+            kernel_size=1,
+            norm_layer="none",
+            act_layer="none",
+            inplace=inplace,
+        )
         self.drop_path = DropPath(drop_path) if drop_path else nn.Identity()
-        self.attn_s=attn_s
-        self.conv_local = ConvNormAct(dim_mid, dim_mid, kernel_size=dw_ks, stride=stride, dilation=dilation,
-                                      groups=dim_mid, norm_layer='bn_2d', act_layer='silu', inplace=inplace)
+        self.attn_s = attn_s
+        self.conv_local = ConvNormAct(
+            dim_mid,
+            dim_mid,
+            kernel_size=dw_ks,
+            stride=stride,
+            dilation=dilation,
+            groups=dim_mid,
+            norm_layer="bn_2d",
+            act_layer="silu",
+            inplace=inplace,
+        )
+
     def forward(self, x):
         shortcut = x
         x = self.norm(x)
         x = self.conv(x)
         if self.attn_s:
             B, hidden, H, W = x.size()
-            patch_resolution = (H,  W)
+            patch_resolution = (H, W)
             x = x.view(B, hidden, -1)
-            x = x.permute(0, 2, 1) # (B, N, C)
+            x = x.permute(0, 2, 1)  # (B, N, C)
             x = x + self.drop_path(self.ln1(self.att(x, patch_resolution)))
 
             B, n_patch, hidden = x.size()
@@ -304,7 +380,11 @@ class iR_RWKV(nn.Module):
             x = x.permute(0, 2, 1)
             x = x.contiguous().view(B, hidden, h, w)
 
-        x = x + self.se(self.conv_local(x)) if self.has_skip else self.se(self.conv_local(x))
+        x = (
+            x + self.se(self.conv_local(x))
+            if self.has_skip
+            else self.se(self.conv_local(x))
+        )
         x = self.proj_drop(x)
         x = self.proj(x)
         x = (shortcut + self.drop_path(x)) if self.has_skip else x
@@ -315,56 +395,72 @@ class LayerNorm2d(nn.Module):
     def __init__(self, normalized_shape, eps=1e-6, elementwise_affine=True):
         super().__init__()
         self.norm = nn.LayerNorm(normalized_shape, eps, elementwise_affine)
+
     def forward(self, x):
-        x = rearrange(x, 'b c h w -> b h w c').contiguous()
+        x = rearrange(x, "b c h w -> b h w c").contiguous()
         x = self.norm(x)
-        x = rearrange(x, 'b h w c -> b c h w').contiguous()
+        x = rearrange(x, "b h w c -> b c h w").contiguous()
         return x
 
 
-def get_norm(norm_layer='in_1d'):
+def get_norm(norm_layer="in_1d"):
     eps = 1e-6
     norm_dict = {
-        'none': nn.Identity,
-        'in_1d': partial(nn.InstanceNorm1d, eps=eps),
-        'in_2d': partial(nn.InstanceNorm2d, eps=eps),
-        'in_3d': partial(nn.InstanceNorm3d, eps=eps),
-        'bn_1d': partial(nn.BatchNorm1d, eps=eps),
-        'bn_2d': partial(nn.BatchNorm2d, eps=eps),
-        'bn_3d': partial(nn.BatchNorm3d, eps=eps),
-        'gn': partial(nn.GroupNorm, eps=eps),
-        'ln_1d': partial(nn.LayerNorm, eps=eps),
-        'ln_2d': partial(LayerNorm2d, eps=eps),
+        "none": nn.Identity,
+        "in_1d": partial(nn.InstanceNorm1d, eps=eps),
+        "in_2d": partial(nn.InstanceNorm2d, eps=eps),
+        "in_3d": partial(nn.InstanceNorm3d, eps=eps),
+        "bn_1d": partial(nn.BatchNorm1d, eps=eps),
+        "bn_2d": partial(nn.BatchNorm2d, eps=eps),
+        "bn_3d": partial(nn.BatchNorm3d, eps=eps),
+        "gn": partial(nn.GroupNorm, eps=eps),
+        "ln_1d": partial(nn.LayerNorm, eps=eps),
+        "ln_2d": partial(LayerNorm2d, eps=eps),
     }
     return norm_dict[norm_layer]
 
 
-def get_act(act_layer='relu'):
+def get_act(act_layer="relu"):
     act_dict = {
-        'none': nn.Identity,
-        'sigmoid': Sigmoid,
-        'swish': Swish,
-        'mish': Mish,
-        'hsigmoid': HardSigmoid,
-        'hswish': HardSwish,
-        'hmish': HardMish,
-        'tanh': Tanh,
-        'relu': nn.ReLU,
-        'relu6': nn.ReLU6,
-        'prelu': PReLU,
-        'gelu': GELU,
-        'silu': nn.SiLU
+        "none": nn.Identity,
+        "sigmoid": Sigmoid,
+        "swish": Swish,
+        "mish": Mish,
+        "hsigmoid": HardSigmoid,
+        "hswish": HardSwish,
+        "hmish": HardMish,
+        "tanh": Tanh,
+        "relu": nn.ReLU,
+        "relu6": nn.ReLU6,
+        "prelu": PReLU,
+        "gelu": GELU,
+        "silu": nn.SiLU,
     }
     return act_dict[act_layer]
 
 
 class ConvNormAct(nn.Module):
-    def __init__(self, dim_in, dim_out, kernel_size, stride=1, dilation=1, groups=1, bias=False,
-                 skip=False, norm_layer='bn_2d', act_layer='relu', inplace=True, drop_path_rate=0.):
+    def __init__(
+        self,
+        dim_in,
+        dim_out,
+        kernel_size,
+        stride=1,
+        dilation=1,
+        groups=1,
+        bias=False,
+        skip=False,
+        norm_layer="bn_2d",
+        act_layer="relu",
+        inplace=True,
+        drop_path_rate=0.0,
+    ):
         super(ConvNormAct, self).__init__()
         self.has_skip = skip and dim_in == dim_out
         padding = math.ceil((kernel_size - stride) / 2)
-        self.conv = nn.Conv2d(dim_in, dim_out, kernel_size, stride, padding, dilation, groups, bias)
+        self.conv = nn.Conv2d(
+            dim_in, dim_out, kernel_size, stride, padding, dilation, groups, bias
+        )
         self.norm = get_norm(norm_layer)(dim_out)
         self.act = get_act(act_layer)(inplace=inplace)
         self.drop_path = DropPath(drop_path_rate) if drop_path_rate else nn.Identity()
@@ -380,53 +476,115 @@ class ConvNormAct(nn.Module):
 
 
 class VRWKV_encoder(nn.Module):
-    def __init__(self, dim_in=3, num_classes=1000, img_size=224,
-                 depths=[2, 4, 4, 2], stem_dim=24, embed_dims=[64, 128, 256, 512], exp_ratios=[2., 2., 4., 4.],
-                 norm_layers=['bn_2d', 'bn_2d', 'ln_2d', 'ln_2d'], act_layers=['silu', 'silu', 'gelu', 'gelu'],
-                 dw_kss=[5, 5, 5, 5], se_ratios=[0.0, 0.0, 0.0, 0.0],attn_ss=[False, False, True, True],  drop=0.,
-                 drop_path=0., shift_pixel=1):
+    def __init__(
+        self,
+        dim_in=3,
+        num_classes=1000,
+        img_size=224,
+        depths=[2, 4, 4, 2],
+        stem_dim=24,
+        embed_dims=[64, 128, 256, 512],
+        exp_ratios=[2.0, 2.0, 4.0, 4.0],
+        norm_layers=["bn_2d", "bn_2d", "ln_2d", "ln_2d"],
+        act_layers=["silu", "silu", "gelu", "gelu"],
+        dw_kss=[5, 5, 5, 5],
+        se_ratios=[0.0, 0.0, 0.0, 0.0],
+        attn_ss=[False, False, True, True],
+        drop=0.0,
+        drop_path=0.0,
+        shift_pixel=1,
+    ):
         super().__init__()
         self.num_classes = num_classes
         assert num_classes > 0
         dprs = [x.item() for x in torch.linspace(0, drop_path, sum(depths))]
-        self.stage0 = nn.ModuleList([
-            iR_RWKV(  # ds
-                dim_in, stem_dim, norm_in=False, has_skip=False, exp_ratio=1,
-                norm_layer=norm_layers[0], act_layer=act_layers[0], dw_ks=dw_kss[0],
-                stride=1, dilation=1, se_ratio=1, attn_s=False,
-                drop_path=0., drop=0.,img_size=img_size, shift_pixel=shift_pixel
-            )
-        ])
-        img_size=img_size//2
+        self.stage0 = nn.ModuleList(
+            [
+                iR_RWKV(  # ds
+                    dim_in,
+                    stem_dim,
+                    norm_in=False,
+                    has_skip=False,
+                    exp_ratio=1,
+                    norm_layer=norm_layers[0],
+                    act_layer=act_layers[0],
+                    dw_ks=dw_kss[0],
+                    stride=1,
+                    dilation=1,
+                    se_ratio=1,
+                    attn_s=False,
+                    drop_path=0.0,
+                    drop=0.0,
+                    img_size=img_size,
+                    shift_pixel=shift_pixel,
+                )
+            ]
+        )
+        img_size = img_size // 2
         emb_dim_pre = stem_dim
         for i in range(len(depths)):
             layers = []
-            dpr = dprs[sum(depths[:i]):sum(depths[:i + 1])]
+            dpr = dprs[sum(depths[:i]) : sum(depths[: i + 1])]
             for j in range(depths[i]):
                 if j == 0:
-                    stride, has_skip, attn_s, exp_ratio = 2, False, False, exp_ratios[i] * 2
-                    img_size=img_size//2
+                    stride, has_skip, attn_s, exp_ratio = (
+                        2,
+                        False,
+                        False,
+                        exp_ratios[i] * 2,
+                    )
+                    img_size = img_size // 2
                 else:
-                    stride, has_skip, attn_s, exp_ratio = 1, True, attn_ss[i], exp_ratios[i]
-                layers.append(iR_RWKV(
-                    emb_dim_pre, embed_dims[i], norm_in=True, has_skip=has_skip, exp_ratio=exp_ratio,
-                    norm_layer=norm_layers[i], act_layer=act_layers[i],  dw_ks=dw_kss[i],
-                    stride=stride, dilation=1, se_ratio=se_ratios[i],attn_s=attn_s,
-                    drop_path=dpr[j],drop=drop,img_size=img_size, shift_pixel=shift_pixel))
+                    stride, has_skip, attn_s, exp_ratio = (
+                        1,
+                        True,
+                        attn_ss[i],
+                        exp_ratios[i],
+                    )
+                layers.append(
+                    iR_RWKV(
+                        emb_dim_pre,
+                        embed_dims[i],
+                        norm_in=True,
+                        has_skip=has_skip,
+                        exp_ratio=exp_ratio,
+                        norm_layer=norm_layers[i],
+                        act_layer=act_layers[i],
+                        dw_ks=dw_kss[i],
+                        stride=stride,
+                        dilation=1,
+                        se_ratio=se_ratios[i],
+                        attn_s=attn_s,
+                        drop_path=dpr[j],
+                        drop=drop,
+                        img_size=img_size,
+                        shift_pixel=shift_pixel,
+                    )
+                )
                 emb_dim_pre = embed_dims[i]
-            self.__setattr__(f'stage{i + 1}', nn.ModuleList(layers))
+            self.__setattr__(f"stage{i + 1}", nn.ModuleList(layers))
         self.pre_dim = embed_dims[-1]
         self.norm = get_norm(norm_layers[-1])(embed_dims[-1])
         self.apply(self._init_weights)
 
     def _init_weights(self, m):
         if isinstance(m, nn.Linear):
-            trunc_normal_(m.weight, std=.02)
+            trunc_normal_(m.weight, std=0.02)
             if m.bias is not None:
                 nn.init.zeros_(m.bias)
-        elif isinstance(m, (nn.LayerNorm, nn.GroupNorm,
-                            nn.BatchNorm1d, nn.BatchNorm2d, nn.BatchNorm3d,
-                            nn.InstanceNorm1d, nn.InstanceNorm2d, nn.InstanceNorm3d)):
+        elif isinstance(
+            m,
+            (
+                nn.LayerNorm,
+                nn.GroupNorm,
+                nn.BatchNorm1d,
+                nn.BatchNorm2d,
+                nn.BatchNorm3d,
+                nn.InstanceNorm1d,
+                nn.InstanceNorm2d,
+                nn.InstanceNorm3d,
+            ),
+        ):
             nn.init.zeros_(m.bias)
             nn.init.ones_(m.weight)
 

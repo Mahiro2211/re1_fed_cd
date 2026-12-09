@@ -17,7 +17,7 @@ class DELFLoss(nn.Module):
             return None
 
         if n > self.max_kmeans_samples:
-            idx = torch.randperm(n, device=x.device)[:self.max_kmeans_samples]
+            idx = torch.randperm(n, device=x.device)[: self.max_kmeans_samples]
             samples = x[idx]
         else:
             samples = x
@@ -41,11 +41,15 @@ class DELFLoss(nn.Module):
             labels = labels.squeeze(1)
 
         if labels.shape[-2:] != feat_map.shape[-2:]:
-            labels = F.interpolate(labels.unsqueeze(1).float(), size=feat_map.shape[-2:], mode="nearest")
+            labels = F.interpolate(
+                labels.unsqueeze(1).float(), size=feat_map.shape[-2:], mode="nearest"
+            )
             labels = labels.squeeze(1).long()
 
         if logits.shape[-2:] != feat_map.shape[-2:]:
-            logits = F.interpolate(logits, size=feat_map.shape[-2:], mode="bilinear", align_corners=True)
+            logits = F.interpolate(
+                logits, size=feat_map.shape[-2:], mode="bilinear", align_corners=True
+            )
 
         preds = torch.argmax(logits, dim=1)
 
@@ -74,7 +78,9 @@ class DELFLoss(nn.Module):
             center_to_change = torch.norm(centers - change_center[None, :], p=2, dim=1)
             ambiguous_cluster = torch.argmin(center_to_change)
 
-            inv_dist = torch.norm(invariant_feats[:, None, :] - centers[None, :, :], p=2, dim=2)
+            inv_dist = torch.norm(
+                invariant_feats[:, None, :] - centers[None, :, :], p=2, dim=2
+            )
             inv_assign = torch.argmin(inv_dist, dim=1)
             inv_indices = torch.where(invariant_mask)[0]
             ambiguous_domain_mask = torch.zeros_like(invariant_mask, dtype=torch.bool)
@@ -86,11 +92,15 @@ class DELFLoss(nn.Module):
 
             pb_center = feats[pb_mask].mean(dim=0)
             invariant_center = feats[invariant_mask].mean(dim=0)
-            if torch.norm(pb_center - change_center, p=2) >= torch.norm(pb_center - invariant_center, p=2):
+            if torch.norm(pb_center - change_center, p=2) >= torch.norm(
+                pb_center - invariant_center, p=2
+            ):
                 continue
 
             change_map = change_mask.view(1, 1, h, w).float()
-            neighbor_mask = (F.max_pool2d(change_map, kernel_size=3, stride=1, padding=1) > 0).view(-1)
+            neighbor_mask = (
+                F.max_pool2d(change_map, kernel_size=3, stride=1, padding=1) > 0
+            ).view(-1)
             pp_mask = neighbor_mask & invariant_mask
             if pp_mask.sum() == 0:
                 pp_mask = invariant_mask

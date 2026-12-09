@@ -5,7 +5,7 @@
 set -e
 
 DS_ROOT=/root/autodl-tmp/cliped_ds/
-COMMON="--data_root ${DS_ROOT} --epochs 50 --batch_size 128 --num_workers 12 --fp16 True --amp_dtype bfloat16 --interval 1"
+COMMON="--data_root ${DS_ROOT} --epochs 50 --batch_size 128 --num_workers 4 --fp16 True --amp_dtype bfloat16 --interval 1"
 
 # CDDGNet FedAvg
 python /root/re1_fed_cd/CDDGNet/FedAvg_train.py $COMMON --source_ds NJDS LEVIR_CD CDD --target_ds WHU

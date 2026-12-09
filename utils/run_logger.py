@@ -55,17 +55,20 @@ class RunLogger:
         source = lookup.get("source_ds")
         target = lookup.get("target_ds")
         if source:
-            joined = "-".join(str(s) for s in source) if isinstance(source, (list, tuple)) else str(source)
+            joined = (
+                "-".join(str(s) for s in source)
+                if isinstance(source, (list, tuple))
+                else str(source)
+            )
             parts.append(f"{joined}2{target}" if target else joined)
         slug = "_".join(parts).replace("/", "-")
         return slug[:_SLUG_MAX_LEN]
 
     @staticmethod
     def _paths_exist(log_dir, stamp, label):
-        return (
-            os.path.exists(os.path.join(log_dir, f"{stamp}_{label}.log"))
-            or os.path.exists(os.path.join(log_dir, f"{stamp}_{label}_metrics.csv"))
-        )
+        return os.path.exists(
+            os.path.join(log_dir, f"{stamp}_{label}.log")
+        ) or os.path.exists(os.path.join(log_dir, f"{stamp}_{label}_metrics.csv"))
 
     @staticmethod
     def _prefix():
@@ -96,7 +99,9 @@ class RunLogger:
         else:
             values = list(metrics)
         if len(values) != len(METRIC_COLUMNS):
-            raise ValueError(f"Expected {len(METRIC_COLUMNS)} metrics, got {len(values)}")
+            raise ValueError(
+                f"Expected {len(METRIC_COLUMNS)} metrics, got {len(values)}"
+            )
 
         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M")
         with open(self.csv_path, "a", newline="", encoding="utf-8") as fh:

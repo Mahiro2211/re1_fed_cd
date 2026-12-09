@@ -1,3 +1,14 @@
+# Pretrained Weights
+预训练权重不入库,统一按 [PRETRAINED_WEIGHTS.md](PRETRAINED_WEIGHTS.md) 的规范下载到约定路径:
+
+| 权重 | 放置路径 | 用途 |
+|---|---|---|
+| DINOv3 ViT-L/16 SAT-493M | `dinov3_weight/model.safetensors` | `--teacher dinov3_vitl16` / `dinov3_vitl16_vpt` 蒸馏教师 |
+| DINOv3 ViT-B/16 LVD-1689M | `dinov3_vitb_weight/model.safetensors` | `--teacher dinov3_vitb16` |
+| SAM ViT-H/L/B | 仓库根目录 `sam_vit_*.pth` | `--teacher sam_vit_*` / SAM 先验 / AnyChange zero-shot |
+| torchvision ResNet18/34/50 | `~/.cache/torch/`(自动下载) | 学生模型 ImageNet 骨干 |
+| VPT prompts(自行训练) | `vpt_ckpts/` | `--teacher dinov3_vitl16_vpt` |
+
 # Download Dataset
 ```shell
 # optical- optical dataset
@@ -62,6 +73,8 @@ python /root/re1_fed_cd/CDDGNet/centralized_train.py --data_root /root/autodl-tm
 
 python /root/re1_fed_cd/CDDGNet/centralized_train.py --data_root /root/autodl-tmp/cliped_ds/ --source_ds NJDS SYSU WHU --target_ds LEVIR --epoch 200 --batch_size 128 --num_workers 16 --fp16 True --amp_dtype bfloat16 --interval 1
 ```
+
+
 ## Make prior feature
 ```shell
 cd /root/re1_fed_cd
@@ -139,11 +152,26 @@ python analysis/anychange_zeroshot_eval.py \
     --out_dir results/anychange_zs_pps64-stab0.80-ct155
 ```
 
-两个版本的输出文件都带模型后缀(`{ds}_{phase}_{model}.jsonl/.json`),共用同一个
-`--out_dir`(默认 `results/anychange_zeroshot/`)和 `--embed_cache` 不会互相覆盖;
-embedding 缓存目录也按模型隔离。每个数据集一个 jsonl,支持断点续跑(重跑同一条
-命令跳过已完成的 pair)。显存够的话两个版本可以开两个 tmux 窗格并行(vit_b ~3GB,
-vit_h ~6GB);`--points_per_batch 512` 是 GPU 上的最大安全提速项(torchange 默认 64,
-即每图 16 次解码调用);`--amp` 可再叠加 bf16。指标口径与训练评测一致
-(`utils.tools.MetricsAccumulator`:P/R/F1/IoU/mIoU/OA/Kappa),汇总在
-`results/anychange_zeroshot/summary_test.csv`。
+## Train with Visual Prompting
+```shell
+cd ~/re1_fed_cd
+
+# 1. 训练 prompts（实测 ~35 对/s，全部 32,389 对约 15-20 分钟/epoch）
+python analysis/train_vpt_prompts.py --teacher dinov3_vitl16 \
+    --datasets NJDS LEVIR_CD CDD --epochs 1 --batch_size 16 --amp --grad_ckpt
+
+# 2. 用 prompted 教师重算 priors（~21 分钟）
+for ds in DSIFN LEVIR_CD GZ; do
+  python analysis/precompute_priors.py --dataset $ds --phase train \
+      --data_root /home/dhm/dataset/cliped_ds/ \
+      --out_dir emb_cache_dinov3_vpt/$ds --teacher dinov3_vitl16_vpt --amp
+done
+mkdir -p emb_cache_dinov3_vpt/all
+ln emb_cache_dinov3_vpt/{DSIFN,LEVIR_CD,GZ}/*.safetensors emb_cache_dinov3_vpt/all/
+
+# 3. 学生训练（唯一变化是 teacher 名字；断言链自动校验）
+python BIT/centralized_teacher_train.py --epochs 50 --batch_size 128 \
+    --num_workers 4 --fp16 True --amp_dtype bfloat16 --interval 1 \
+    --source_ds NJDS LEVIR_CD CDD --target_ds WHU \
+    --prior_dir emb_cache_dinov3_vpt/all --teacher dinov3_vitl16_vpt
+```

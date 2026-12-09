@@ -42,8 +42,16 @@ class MetricsAccumulator:
             fn = int(torch.count_nonzero(gt_b & ~pred_b).item())
             tn = int(torch.count_nonzero(~gt_b & ~pred_b).item())
         else:
-            gt_arr = gt.detach().cpu().numpy() if isinstance(gt, torch.Tensor) else np.asarray(gt)
-            pred_arr = pred.detach().cpu().numpy() if isinstance(pred, torch.Tensor) else np.asarray(pred)
+            gt_arr = (
+                gt.detach().cpu().numpy()
+                if isinstance(gt, torch.Tensor)
+                else np.asarray(gt)
+            )
+            pred_arr = (
+                pred.detach().cpu().numpy()
+                if isinstance(pred, torch.Tensor)
+                else np.asarray(pred)
+            )
             gt_b, pred_b = gt_arr.ravel() > 0, pred_arr.ravel() > 0
             tp = int(np.count_nonzero(gt_b & pred_b))
             fp = int(np.count_nonzero(~gt_b & pred_b))
@@ -76,9 +84,9 @@ class MetricsAccumulator:
         p = _safe_div(tp, tp + fp)
         r = _safe_div(tp, tp + fn)
         f1 = _safe_div(2 * p * r, p + r)
-        iou = _safe_div(tp, tp + fp + fn)          # 正类 IoU
+        iou = _safe_div(tp, tp + fp + fn)  # 正类 IoU
         oa = _safe_div(tp + tn, total)
-        iou0 = _safe_div(tn, tn + fp + fn)          # 负类 IoU
+        iou0 = _safe_div(tn, tn + fp + fn)  # 负类 IoU
         ious = [v for d, v in ((tn + fp + fn, iou0), (tp + fp + fn, iou)) if d]
         miou = sum(ious) / len(ious) if ious else 0.0
         pred_pos = _safe_div(tp + fp, total)
@@ -118,10 +126,17 @@ def evaluate_model(model, opt, target_loader, amp_cfg=None):
         acc = MetricsAccumulator()
         n_pixels, max_label = 0, 0
         for im1, im2, label, _, name in target_loader:
-            im1, im2, label = im1.to(opt.device), im2.to(opt.device), label.to(opt.device)
+            im1, im2, label = (
+                im1.to(opt.device),
+                im2.to(opt.device),
+                label.to(opt.device),
+            )
             label = label.to(torch.long)
             with autocast_context(amp_cfg):
-                if getattr(opt, "backbone", None) in ('siamese_wavelet_resnet18', 'changerwkv'):  # CDDGNet(AAAI 2026)
+                if getattr(opt, "backbone", None) in (
+                    "siamese_wavelet_resnet18",
+                    "changerwkv",
+                ):  # CDDGNet(AAAI 2026)
                     output, diff1, diff2, diff3, diff4 = model(im1, im2)
                 else:
                     output = model(im1, im2)
@@ -134,14 +149,16 @@ def evaluate_model(model, opt, target_loader, amp_cfg=None):
         print(max_label)
         metrics = acc.metrics()
         precision, recall, f1, miou, iou, kappa = metrics
-        print(f"Precision: {precision:.4f}, Recall: {recall:.4f}, F1: {f1:.4f}, mIoU: {miou:.4f}, IoU: {iou:.4f}, Kappa: {kappa:.4f}")
+        print(
+            f"Precision: {precision:.4f}, Recall: {recall:.4f}, F1: {f1:.4f}, mIoU: {miou:.4f}, IoU: {iou:.4f}, Kappa: {kappa:.4f}"
+        )
         if was_training:
             model.train()
         return metrics  # 供 RunLogger 写入 CSV
 
+
 def unwrap_model(model):
     return model.module if hasattr(model, "module") else model
-
 
 
 def get_delf_weight(epoch, step, total_steps, max_weight, warmup_epochs, ramp_epochs):
@@ -175,13 +192,19 @@ def save_checkpoint(model, path, opt, epoch, metric):
                 "vrwkv_size": getattr(opt, "vrwkv_size", "small"),
                 "vrwkv_drop_path": getattr(opt, "vrwkv_drop_path", 0.05),
                 "base_channels": getattr(opt, "base_channels", None),
-                "wavelet_bottleneck_ratio": getattr(opt, "wavelet_bottleneck_ratio", None),
+                "wavelet_bottleneck_ratio": getattr(
+                    opt, "wavelet_bottleneck_ratio", None
+                ),
                 "neck": getattr(opt, "neck", None),
                 "head": getattr(opt, "head", None),
                 "dual_label": getattr(opt, "dual_label", False),
             },
-            "image_mean": np.asarray(opt.image_mean).tolist() if getattr(opt, "image_mean", None) is not None else [],
-            "image_std": np.asarray(opt.image_std).tolist() if getattr(opt, "image_std", None) is not None else [],
+            "image_mean": np.asarray(opt.image_mean).tolist()
+            if getattr(opt, "image_mean", None) is not None
+            else [],
+            "image_std": np.asarray(opt.image_std).tolist()
+            if getattr(opt, "image_std", None) is not None
+            else [],
         },
         path,
     )

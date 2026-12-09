@@ -126,7 +126,9 @@ def load_normalization_statistics(checkpoint_paths, fallback_dir):
     checkpoint_path = checkpoint_paths[0]
     if os.path.isfile(checkpoint_path):
         try:
-            checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+            checkpoint = torch.load(
+                checkpoint_path, map_location="cpu", weights_only=False
+            )
         except TypeError:  # torch < 1.13 has no weights_only kwarg
             checkpoint = torch.load(checkpoint_path, map_location="cpu")
         if isinstance(checkpoint, dict):
@@ -150,7 +152,7 @@ def load_normalization_statistics(checkpoint_paths, fallback_dir):
 
 
 class CDDloader(data.Dataset):
-    def __init__(self, opt,dataset_dir, phase, aug=False, prior_dir=None):
+    def __init__(self, opt, dataset_dir, phase, aug=False, prior_dir=None):
         self.data_dir = str(opt.data_root) + str(dataset_dir)
         self.dual_label = opt.dual_label
         self.phase = str(phase)
@@ -173,8 +175,13 @@ class CDDloader(data.Dataset):
         self.names = validate_dataset_files(self.data_dir, self.phase, self.dual_label)
         if self.prior_dir is not None:
             missing = [
-                n for n in self.names
-                if not os.path.isfile(os.path.join(self.prior_dir, os.path.splitext(str(n))[0] + ".safetensors"))
+                n
+                for n in self.names
+                if not os.path.isfile(
+                    os.path.join(
+                        self.prior_dir, os.path.splitext(str(n))[0] + ".safetensors"
+                    )
+                )
             ]
             if missing:
                 raise FileNotFoundError(
@@ -183,7 +190,9 @@ class CDDloader(data.Dataset):
                 )
 
     def _load_prior_pair(self, name):
-        path = os.path.join(self.prior_dir, os.path.splitext(str(name))[0] + ".safetensors")
+        path = os.path.join(
+            self.prior_dir, os.path.splitext(str(name))[0] + ".safetensors"
+        )
         d = load_file(path)
         return d["t1"].squeeze(0).float(), d["t2"].squeeze(0).float()
 
@@ -237,11 +246,15 @@ def is_img(name):
 def resolve_label_name(image_name, label_dir):
 
     stem, extension = os.path.splitext(image_name)
-    if extension.lower() not in {".tif", ".tiff"}:
+    if os.path.isfile(os.path.join(label_dir, image_name)):
         return image_name
-    png_name = stem + ".png"
-    if os.path.isfile(os.path.join(label_dir, png_name)):
-        return png_name
+    # Labels may be saved as PNG even when images are JPG/TIF.
+    for ext in (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"):
+        if ext == extension.lower():
+            continue
+        label_name = stem + ext
+        if os.path.isfile(os.path.join(label_dir, label_name)):
+            return label_name
     return image_name
 
 

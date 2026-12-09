@@ -5,6 +5,7 @@ always [1, C, 64, 64] (stride 4 w.r.t. 256px patches). Checkpoints:
 sam_vit_h_4b8939.pth / sam_vit_l_0b3195.pth / sam_vit_b_01ec64.pth in the
 repo root (see teachers/README.md for the download source).
 """
+
 import torch
 
 from teachers import REPO_ROOT, TeacherSpec, register
@@ -54,6 +55,7 @@ def _import_torchange_sam():
     from torchange.models.segment_any_change.segment_anything.predictor import (
         SamPredictor,
     )
+
     return sam_model_registry, SamPredictor
 
 

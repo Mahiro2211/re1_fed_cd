@@ -23,8 +23,9 @@ class PriorCosineDistillLoss(nn.Module):
         b, c, h, w = feat.shape
         return projector(feat.permute(0, 2, 3, 1)).permute(0, 3, 1, 2)
 
-    def forward(self, feat: torch.Tensor, prior: torch.Tensor,
-                projector: nn.Module = None) -> torch.Tensor:
+    def forward(
+        self, feat: torch.Tensor, prior: torch.Tensor, projector: nn.Module = None
+    ) -> torch.Tensor:
         if projector is not None:
             feat = self.project(feat, projector)
         c_s, c_t = feat.shape[1], prior.shape[1]
@@ -33,10 +34,14 @@ class PriorCosineDistillLoss(nn.Module):
                 f"feature map channel dimensions do not match: student {c_s} vs teacher {c_t}"
             )
         if prior.shape[-2:] != feat.shape[-2:]:
-            prior = F.interpolate(prior, size=feat.shape[-2:], mode="bilinear", align_corners=False)
-        student_flat = feat.flatten(2).permute(0, 2, 1)   # [B,HW,C]
+            prior = F.interpolate(
+                prior, size=feat.shape[-2:], mode="bilinear", align_corners=False
+            )
+        student_flat = feat.flatten(2).permute(0, 2, 1)  # [B,HW,C]
         teacher_flat = prior.flatten(2).permute(0, 2, 1)
-        cos_sim = F.cosine_similarity(student_flat.float(), teacher_flat.float(), dim=-1)
+        cos_sim = F.cosine_similarity(
+            student_flat.float(), teacher_flat.float(), dim=-1
+        )
         return (1 - cos_sim).mean()
 
 

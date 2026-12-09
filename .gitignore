@@ -91,6 +91,7 @@ WHU-GCD/
 *.7z
 
 # ────────────────────── Model weights / checkpoints ──────────────────────
+# Download locations for each pretrained weight: see PRETRAINED_WEIGHTS.md
 checkpoints/
 pretrain/
 infer/
@@ -104,6 +105,18 @@ hf_models/
 *.weights
 *.onnx
 
+# ────────────────────── Teacher priors / prompt artifacts ──────────────────────
+# Precomputed teacher priors (contents are *.safetensors, regenerable via
+# analysis/precompute_priors.py)
+emb_cache*/
+# VPT prompt checkpoints produced by analysis/train_vpt_prompts.py
+vpt_ckpts/
+# Training checkpoints written by BIT/centralized_vpt_train.py (--save_ckpt)
+ckpt/
+
 # ────────────────────── Generated numeric artifacts ──────────────────────
 *.npy
 *.npz
+
+# ────────────────────── Agent session-local files ──────────────────────
+.zcode/

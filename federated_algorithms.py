@@ -3,8 +3,10 @@ Federated weight aggregation strategies.
 
 All functions operate on lists of state_dicts and are model-agnostic.
 """
+
 import copy
 import torch
+
 
 def average_weights(w):
     """FedAvg: simple uniform average of weights.
@@ -26,6 +28,7 @@ def average_weights(w):
                 w_avg[key] += w[i][key]
             w_avg[key] = torch.div(w_avg[key], len(w))
     return w_avg
+
 
 def weighted_average_weights(w, client_dataset_len):
     """Weighted FedAvg: average weighted by client dataset size.
@@ -53,6 +56,7 @@ def weighted_average_weights(w, client_dataset_len):
 
 
 # ──────────────────────── FedNova ────────────────────────
+
 
 def fednova_aggregate(local_weights, local_steps, prev_global, client_dataset_len):
     """FedNova: objective-consistent aggregation (Wang et al., NeurIPS 2020).

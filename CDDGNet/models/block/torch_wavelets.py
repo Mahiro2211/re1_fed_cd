@@ -16,10 +16,18 @@ class DWT_Function(Function):
         ctx.save_for_backward(w_ll, w_lh, w_hl, w_hh)
         ctx.shape = x.shape
         dim = x.shape[1]
-        x_ll = torch.nn.functional.conv2d(x, w_ll.expand(dim, -1, -1, -1), stride = 2, groups = dim)
-        x_lh = torch.nn.functional.conv2d(x, w_lh.expand(dim, -1, -1, -1), stride = 2, groups = dim)
-        x_hl = torch.nn.functional.conv2d(x, w_hl.expand(dim, -1, -1, -1), stride = 2, groups = dim)
-        x_hh = torch.nn.functional.conv2d(x, w_hh.expand(dim, -1, -1, -1), stride = 2, groups = dim)
+        x_ll = torch.nn.functional.conv2d(
+            x, w_ll.expand(dim, -1, -1, -1), stride=2, groups=dim
+        )
+        x_lh = torch.nn.functional.conv2d(
+            x, w_lh.expand(dim, -1, -1, -1), stride=2, groups=dim
+        )
+        x_hl = torch.nn.functional.conv2d(
+            x, w_hl.expand(dim, -1, -1, -1), stride=2, groups=dim
+        )
+        x_hh = torch.nn.functional.conv2d(
+            x, w_hh.expand(dim, -1, -1, -1), stride=2, groups=dim
+        )
         x = torch.cat([x_ll, x_lh, x_hl, x_hh], dim=1)
         return x
 
@@ -28,10 +36,12 @@ class DWT_Function(Function):
         if ctx.needs_input_grad[0]:
             w_ll, w_lh, w_hl, w_hh = ctx.saved_tensors
             B, C, H, W = ctx.shape
-            dx = dx.view(B, 4, -1, H//2, W//2)
-            dx = dx.transpose(1,2).reshape(B, -1, H//2, W//2)
+            dx = dx.view(B, 4, -1, H // 2, W // 2)
+            dx = dx.transpose(1, 2).reshape(B, -1, H // 2, W // 2)
             filters = torch.cat([w_ll, w_lh, w_hl, w_hh], dim=0).repeat(C, 1, 1, 1)
-            filters = filters.to(dx.dtype)  # AMP: engine runs backward with autocast off
+            filters = filters.to(
+                dx.dtype
+            )  # AMP: engine runs backward with autocast off
             dx = torch.nn.functional.conv_transpose2d(dx, filters, stride=2, groups=C)
         return dx, None, None, None, None
 
@@ -57,12 +67,22 @@ class IDWT_Function(Function):
             B, C, H, W = ctx.shape
             C = C // 4
             dx = dx.contiguous()
-            filters = filters.to(dx.dtype)  # AMP: engine runs backward with autocast off
+            filters = filters.to(
+                dx.dtype
+            )  # AMP: engine runs backward with autocast off
             w_ll, w_lh, w_hl, w_hh = torch.unbind(filters, dim=0)
-            x_ll = torch.nn.functional.conv2d(dx, w_ll.unsqueeze(1).expand(C, -1, -1, -1), stride = 2, groups = C)
-            x_lh = torch.nn.functional.conv2d(dx, w_lh.unsqueeze(1).expand(C, -1, -1, -1), stride = 2, groups = C)
-            x_hl = torch.nn.functional.conv2d(dx, w_hl.unsqueeze(1).expand(C, -1, -1, -1), stride = 2, groups = C)
-            x_hh = torch.nn.functional.conv2d(dx, w_hh.unsqueeze(1).expand(C, -1, -1, -1), stride = 2, groups = C)
+            x_ll = torch.nn.functional.conv2d(
+                dx, w_ll.unsqueeze(1).expand(C, -1, -1, -1), stride=2, groups=C
+            )
+            x_lh = torch.nn.functional.conv2d(
+                dx, w_lh.unsqueeze(1).expand(C, -1, -1, -1), stride=2, groups=C
+            )
+            x_hl = torch.nn.functional.conv2d(
+                dx, w_hl.unsqueeze(1).expand(C, -1, -1, -1), stride=2, groups=C
+            )
+            x_hh = torch.nn.functional.conv2d(
+                dx, w_hh.unsqueeze(1).expand(C, -1, -1, -1), stride=2, groups=C
+            )
             dx = torch.cat([x_ll, x_lh, x_hl, x_hh], dim=1)
         return dx, None
 
@@ -73,16 +93,16 @@ class IDWT_2D(nn.Module):
         w = pywt.Wavelet(wave)
         rec_hi = torch.Tensor(w.rec_hi)
         rec_lo = torch.Tensor(w.rec_lo)
-        w_ll = rec_lo.unsqueeze(0)*rec_lo.unsqueeze(1)
-        w_lh = rec_lo.unsqueeze(0)*rec_hi.unsqueeze(1)
-        w_hl = rec_hi.unsqueeze(0)*rec_lo.unsqueeze(1)
-        w_hh = rec_hi.unsqueeze(0)*rec_hi.unsqueeze(1)
+        w_ll = rec_lo.unsqueeze(0) * rec_lo.unsqueeze(1)
+        w_lh = rec_lo.unsqueeze(0) * rec_hi.unsqueeze(1)
+        w_hl = rec_hi.unsqueeze(0) * rec_lo.unsqueeze(1)
+        w_hh = rec_hi.unsqueeze(0) * rec_hi.unsqueeze(1)
         w_ll = w_ll.unsqueeze(0).unsqueeze(1)
         w_lh = w_lh.unsqueeze(0).unsqueeze(1)
         w_hl = w_hl.unsqueeze(0).unsqueeze(1)
         w_hh = w_hh.unsqueeze(0).unsqueeze(1)
         filters = torch.cat([w_ll, w_lh, w_hl, w_hh], dim=0)
-        self.register_buffer('filters', filters)
+        self.register_buffer("filters", filters)
         self.filters = self.filters.to(dtype=torch.float32)
 
     def forward(self, x):
@@ -95,14 +115,14 @@ class DWT_2D(nn.Module):
         w = pywt.Wavelet(wave)
         dec_hi = torch.Tensor(w.dec_hi[::-1])
         dec_lo = torch.Tensor(w.dec_lo[::-1])
-        w_ll = dec_lo.unsqueeze(0)*dec_lo.unsqueeze(1)
-        w_lh = dec_lo.unsqueeze(0)*dec_hi.unsqueeze(1)
-        w_hl = dec_hi.unsqueeze(0)*dec_lo.unsqueeze(1)
-        w_hh = dec_hi.unsqueeze(0)*dec_hi.unsqueeze(1)
-        self.register_buffer('w_ll', w_ll.unsqueeze(0).unsqueeze(0))
-        self.register_buffer('w_lh', w_lh.unsqueeze(0).unsqueeze(0))
-        self.register_buffer('w_hl', w_hl.unsqueeze(0).unsqueeze(0))
-        self.register_buffer('w_hh', w_hh.unsqueeze(0).unsqueeze(0))
+        w_ll = dec_lo.unsqueeze(0) * dec_lo.unsqueeze(1)
+        w_lh = dec_lo.unsqueeze(0) * dec_hi.unsqueeze(1)
+        w_hl = dec_hi.unsqueeze(0) * dec_lo.unsqueeze(1)
+        w_hh = dec_hi.unsqueeze(0) * dec_hi.unsqueeze(1)
+        self.register_buffer("w_ll", w_ll.unsqueeze(0).unsqueeze(0))
+        self.register_buffer("w_lh", w_lh.unsqueeze(0).unsqueeze(0))
+        self.register_buffer("w_hl", w_hl.unsqueeze(0).unsqueeze(0))
+        self.register_buffer("w_hh", w_hh.unsqueeze(0).unsqueeze(0))
         self.w_ll = self.w_ll.to(dtype=torch.float32)
         self.w_lh = self.w_lh.to(dtype=torch.float32)
         self.w_hl = self.w_hl.to(dtype=torch.float32)
@@ -119,10 +139,18 @@ class DWT_Function2(Function):
         ctx.save_for_backward(w_ll, w_lh, w_hl, w_hh)
         ctx.shape = x.shape
         dim = x.shape[1]
-        x_ll = torch.nn.functional.conv2d(x, w_ll.expand(dim, -1, -1, -1), stride = 2, groups = dim)
-        x_lh = torch.nn.functional.conv2d(x, w_lh.expand(dim, -1, -1, -1), stride = 2, groups = dim)
-        x_hl = torch.nn.functional.conv2d(x, w_hl.expand(dim, -1, -1, -1), stride = 2, groups = dim)
-        x_hh = torch.nn.functional.conv2d(x, w_hh.expand(dim, -1, -1, -1), stride = 2, groups = dim)
+        x_ll = torch.nn.functional.conv2d(
+            x, w_ll.expand(dim, -1, -1, -1), stride=2, groups=dim
+        )
+        x_lh = torch.nn.functional.conv2d(
+            x, w_lh.expand(dim, -1, -1, -1), stride=2, groups=dim
+        )
+        x_hl = torch.nn.functional.conv2d(
+            x, w_hl.expand(dim, -1, -1, -1), stride=2, groups=dim
+        )
+        x_hh = torch.nn.functional.conv2d(
+            x, w_hh.expand(dim, -1, -1, -1), stride=2, groups=dim
+        )
         x = torch.cat([x_ll, x_lh, x_hl, x_hh], dim=1)
         return x
 
@@ -131,10 +159,12 @@ class DWT_Function2(Function):
         if ctx.needs_input_grad[0]:
             w_ll, w_lh, w_hl, w_hh = ctx.saved_tensors
             B, C, H, W = ctx.shape
-            dx = dx.view(B, 4, -1, H//2, W//2)
-            dx = dx.transpose(1,2).reshape(B, -1, H//2, W//2)
+            dx = dx.view(B, 4, -1, H // 2, W // 2)
+            dx = dx.transpose(1, 2).reshape(B, -1, H // 2, W // 2)
             filters = torch.cat([w_ll, w_lh, w_hl, w_hh], dim=0).repeat(C, 1, 1, 1)
-            filters = filters.to(dx.dtype)  # AMP: engine runs backward with autocast off
+            filters = filters.to(
+                dx.dtype
+            )  # AMP: engine runs backward with autocast off
             dx = torch.nn.functional.conv_transpose2d(dx, filters, stride=2, groups=C)
         return dx, None, None, None, None
 
@@ -160,12 +190,22 @@ class IDWT_Function2(Function):
             B, C, H, W = ctx.shape
             C = C // 4
             dx = dx.contiguous()
-            filters = filters.to(dx.dtype)  # AMP: engine runs backward with autocast off
+            filters = filters.to(
+                dx.dtype
+            )  # AMP: engine runs backward with autocast off
             w_ll, w_lh, w_hl, w_hh = torch.unbind(filters, dim=0)
-            x_ll = torch.nn.functional.conv2d(dx, w_ll.unsqueeze(1).expand(C, -1, -1, -1), stride = 2, groups = C)
-            x_lh = torch.nn.functional.conv2d(dx, w_lh.unsqueeze(1).expand(C, -1, -1, -1), stride = 2, groups = C)
-            x_hl = torch.nn.functional.conv2d(dx, w_hl.unsqueeze(1).expand(C, -1, -1, -1), stride = 2, groups = C)
-            x_hh = torch.nn.functional.conv2d(dx, w_hh.unsqueeze(1).expand(C, -1, -1, -1), stride = 2, groups = C)
+            x_ll = torch.nn.functional.conv2d(
+                dx, w_ll.unsqueeze(1).expand(C, -1, -1, -1), stride=2, groups=C
+            )
+            x_lh = torch.nn.functional.conv2d(
+                dx, w_lh.unsqueeze(1).expand(C, -1, -1, -1), stride=2, groups=C
+            )
+            x_hl = torch.nn.functional.conv2d(
+                dx, w_hl.unsqueeze(1).expand(C, -1, -1, -1), stride=2, groups=C
+            )
+            x_hh = torch.nn.functional.conv2d(
+                dx, w_hh.unsqueeze(1).expand(C, -1, -1, -1), stride=2, groups=C
+            )
             dx = torch.cat([x_ll, x_lh, x_hl, x_hh], dim=1)
         return dx, None
 
@@ -176,16 +216,16 @@ class IDWT_2D2(nn.Module):
         w = pywt.Wavelet(wave)
         rec_hi = torch.Tensor(w.rec_hi)
         rec_lo = torch.Tensor(w.rec_lo)
-        w_ll = rec_lo.unsqueeze(0)*rec_lo.unsqueeze(1)
-        w_lh = rec_lo.unsqueeze(0)*rec_lo.unsqueeze(1)
-        w_hl = rec_lo.unsqueeze(0)*rec_lo.unsqueeze(1)
-        w_hh = rec_lo.unsqueeze(0)*rec_lo.unsqueeze(1)
+        w_ll = rec_lo.unsqueeze(0) * rec_lo.unsqueeze(1)
+        w_lh = rec_lo.unsqueeze(0) * rec_lo.unsqueeze(1)
+        w_hl = rec_lo.unsqueeze(0) * rec_lo.unsqueeze(1)
+        w_hh = rec_lo.unsqueeze(0) * rec_lo.unsqueeze(1)
         w_ll = w_ll.unsqueeze(0).unsqueeze(1)
         w_lh = w_lh.unsqueeze(0).unsqueeze(1)
         w_hl = w_hl.unsqueeze(0).unsqueeze(1)
         w_hh = w_hh.unsqueeze(0).unsqueeze(1)
         filters = torch.cat([w_ll, w_lh, w_hl, w_hh], dim=0)
-        self.register_buffer('filters', filters)
+        self.register_buffer("filters", filters)
         self.filters = self.filters.to(dtype=torch.float32)
 
     def forward(self, x):
@@ -198,14 +238,14 @@ class DWT_2D2(nn.Module):
         w = pywt.Wavelet(wave)
         dec_hi = torch.Tensor(w.dec_hi[::-1])
         dec_lo = torch.Tensor(w.dec_lo[::-1])
-        w_ll = dec_lo.unsqueeze(0)*dec_lo.unsqueeze(1)
-        w_lh = dec_lo.unsqueeze(0)*dec_lo.unsqueeze(1)
-        w_hl = dec_lo.unsqueeze(0)*dec_lo.unsqueeze(1)
-        w_hh = dec_lo.unsqueeze(0)*dec_lo.unsqueeze(1)
-        self.register_buffer('w_ll', w_ll.unsqueeze(0).unsqueeze(0))
-        self.register_buffer('w_lh', w_lh.unsqueeze(0).unsqueeze(0))
-        self.register_buffer('w_hl', w_hl.unsqueeze(0).unsqueeze(0))
-        self.register_buffer('w_hh', w_hh.unsqueeze(0).unsqueeze(0))
+        w_ll = dec_lo.unsqueeze(0) * dec_lo.unsqueeze(1)
+        w_lh = dec_lo.unsqueeze(0) * dec_lo.unsqueeze(1)
+        w_hl = dec_lo.unsqueeze(0) * dec_lo.unsqueeze(1)
+        w_hh = dec_lo.unsqueeze(0) * dec_lo.unsqueeze(1)
+        self.register_buffer("w_ll", w_ll.unsqueeze(0).unsqueeze(0))
+        self.register_buffer("w_lh", w_lh.unsqueeze(0).unsqueeze(0))
+        self.register_buffer("w_hl", w_hl.unsqueeze(0).unsqueeze(0))
+        self.register_buffer("w_hh", w_hh.unsqueeze(0).unsqueeze(0))
         self.w_ll = self.w_ll.to(dtype=torch.float32)
         self.w_lh = self.w_lh.to(dtype=torch.float32)
         self.w_hl = self.w_hl.to(dtype=torch.float32)
@@ -222,22 +262,32 @@ class DWT_Function3(Function):
         ctx.save_for_backward(w_ll, w_lh, w_hl, w_hh)
         ctx.shape = x.shape
         dim = x.shape[1]
-        x_ll = torch.nn.functional.conv2d(x, w_ll.expand(dim, -1, -1, -1), stride = 2, groups = dim)
-        x_lh = torch.nn.functional.conv2d(x, w_lh.expand(dim, -1, -1, -1), stride = 2, groups = dim)
-        x_hl = torch.nn.functional.conv2d(x, w_hl.expand(dim, -1, -1, -1), stride = 2, groups = dim)
-        x_hh = torch.nn.functional.conv2d(x, w_hh.expand(dim, -1, -1, -1), stride = 2, groups = dim)
+        x_ll = torch.nn.functional.conv2d(
+            x, w_ll.expand(dim, -1, -1, -1), stride=2, groups=dim
+        )
+        x_lh = torch.nn.functional.conv2d(
+            x, w_lh.expand(dim, -1, -1, -1), stride=2, groups=dim
+        )
+        x_hl = torch.nn.functional.conv2d(
+            x, w_hl.expand(dim, -1, -1, -1), stride=2, groups=dim
+        )
+        x_hh = torch.nn.functional.conv2d(
+            x, w_hh.expand(dim, -1, -1, -1), stride=2, groups=dim
+        )
         x = torch.cat([x_ll, x_lh, x_hl, x_hh], dim=1)
-        return x,x_ll,x_lh,x_hl,x_hh
+        return x, x_ll, x_lh, x_hl, x_hh
 
     @staticmethod
-    def backward(ctx, dx,w_ll,w_lh,w_hl,w_hh):
+    def backward(ctx, dx, w_ll, w_lh, w_hl, w_hh):
         if ctx.needs_input_grad[0]:
             w_ll, w_lh, w_hl, w_hh = ctx.saved_tensors
             B, C, H, W = ctx.shape
-            dx = dx.view(B, 4, -1, H//2, W//2)
-            dx = dx.transpose(1,2).reshape(B, -1, H//2, W//2)
+            dx = dx.view(B, 4, -1, H // 2, W // 2)
+            dx = dx.transpose(1, 2).reshape(B, -1, H // 2, W // 2)
             filters = torch.cat([w_ll, w_lh, w_hl, w_hh], dim=0).repeat(C, 1, 1, 1)
-            filters = filters.to(dx.dtype)  # AMP: engine runs backward with autocast off
+            filters = filters.to(
+                dx.dtype
+            )  # AMP: engine runs backward with autocast off
             dx = torch.nn.functional.conv_transpose2d(dx, filters, stride=2, groups=C)
         return dx, w_ll, w_lh, w_hl, w_hh
 
@@ -263,12 +313,22 @@ class IDWT_Function3(Function):
             B, C, H, W = ctx.shape
             C = C // 4
             dx = dx.contiguous()
-            filters = filters.to(dx.dtype)  # AMP: engine runs backward with autocast off
+            filters = filters.to(
+                dx.dtype
+            )  # AMP: engine runs backward with autocast off
             w_ll, w_lh, w_hl, w_hh = torch.unbind(filters, dim=0)
-            x_ll = torch.nn.functional.conv2d(dx, w_ll.unsqueeze(1).expand(C, -1, -1, -1), stride = 2, groups = C)
-            x_lh = torch.nn.functional.conv2d(dx, w_lh.unsqueeze(1).expand(C, -1, -1, -1), stride = 2, groups = C)
-            x_hl = torch.nn.functional.conv2d(dx, w_hl.unsqueeze(1).expand(C, -1, -1, -1), stride = 2, groups = C)
-            x_hh = torch.nn.functional.conv2d(dx, w_hh.unsqueeze(1).expand(C, -1, -1, -1), stride = 2, groups = C)
+            x_ll = torch.nn.functional.conv2d(
+                dx, w_ll.unsqueeze(1).expand(C, -1, -1, -1), stride=2, groups=C
+            )
+            x_lh = torch.nn.functional.conv2d(
+                dx, w_lh.unsqueeze(1).expand(C, -1, -1, -1), stride=2, groups=C
+            )
+            x_hl = torch.nn.functional.conv2d(
+                dx, w_hl.unsqueeze(1).expand(C, -1, -1, -1), stride=2, groups=C
+            )
+            x_hh = torch.nn.functional.conv2d(
+                dx, w_hh.unsqueeze(1).expand(C, -1, -1, -1), stride=2, groups=C
+            )
             dx = torch.cat([x_ll, x_lh, x_hl, x_hh], dim=1)
         return dx, None
 
@@ -279,16 +339,16 @@ class IDWT_2D3(nn.Module):
         w = pywt.Wavelet(wave)
         rec_hi = torch.Tensor(w.rec_hi)
         rec_lo = torch.Tensor(w.rec_lo)
-        w_ll = rec_lo.unsqueeze(0)*rec_lo.unsqueeze(1)
-        w_lh = rec_lo.unsqueeze(0)*rec_hi.unsqueeze(1)
-        w_hl = rec_hi.unsqueeze(0)*rec_lo.unsqueeze(1)
-        w_hh = rec_hi.unsqueeze(0)*rec_hi.unsqueeze(1)
+        w_ll = rec_lo.unsqueeze(0) * rec_lo.unsqueeze(1)
+        w_lh = rec_lo.unsqueeze(0) * rec_hi.unsqueeze(1)
+        w_hl = rec_hi.unsqueeze(0) * rec_lo.unsqueeze(1)
+        w_hh = rec_hi.unsqueeze(0) * rec_hi.unsqueeze(1)
         w_ll = w_ll.unsqueeze(0).unsqueeze(1)
         w_lh = w_lh.unsqueeze(0).unsqueeze(1)
         w_hl = w_hl.unsqueeze(0).unsqueeze(1)
         w_hh = w_hh.unsqueeze(0).unsqueeze(1)
         filters = torch.cat([w_ll, w_lh, w_hl, w_hh], dim=0)
-        self.register_buffer('filters', filters)
+        self.register_buffer("filters", filters)
         self.filters = self.filters.to(dtype=torch.float32)
 
     def forward(self, x):
@@ -301,14 +361,14 @@ class DWT_2D3(nn.Module):
         w = pywt.Wavelet(wave)
         dec_hi = torch.Tensor(w.dec_hi[::-1])
         dec_lo = torch.Tensor(w.dec_lo[::-1])
-        w_ll = dec_lo.unsqueeze(0)*dec_lo.unsqueeze(1)
-        w_lh = dec_lo.unsqueeze(0)*dec_hi.unsqueeze(1)
-        w_hl = dec_hi.unsqueeze(0)*dec_lo.unsqueeze(1)
-        w_hh = dec_hi.unsqueeze(0)*dec_hi.unsqueeze(1)
-        self.register_buffer('w_ll', w_ll.unsqueeze(0).unsqueeze(0))
-        self.register_buffer('w_lh', w_lh.unsqueeze(0).unsqueeze(0))
-        self.register_buffer('w_hl', w_hl.unsqueeze(0).unsqueeze(0))
-        self.register_buffer('w_hh', w_hh.unsqueeze(0).unsqueeze(0))
+        w_ll = dec_lo.unsqueeze(0) * dec_lo.unsqueeze(1)
+        w_lh = dec_lo.unsqueeze(0) * dec_hi.unsqueeze(1)
+        w_hl = dec_hi.unsqueeze(0) * dec_lo.unsqueeze(1)
+        w_hh = dec_hi.unsqueeze(0) * dec_hi.unsqueeze(1)
+        self.register_buffer("w_ll", w_ll.unsqueeze(0).unsqueeze(0))
+        self.register_buffer("w_lh", w_lh.unsqueeze(0).unsqueeze(0))
+        self.register_buffer("w_hl", w_hl.unsqueeze(0).unsqueeze(0))
+        self.register_buffer("w_hh", w_hh.unsqueeze(0).unsqueeze(0))
         self.w_ll = self.w_ll.to(dtype=torch.float32)
         self.w_lh = self.w_lh.to(dtype=torch.float32)
         self.w_hl = self.w_hl.to(dtype=torch.float32)

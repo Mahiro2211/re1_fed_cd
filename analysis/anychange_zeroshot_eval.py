@@ -27,9 +27,10 @@ each dataset as its own process (tmux panes) parallelizes for free.
 Quick local smoke (Mac CPU ~1 min/pair with vit_h; mps is not usable —
 torchange's mask generation hits a float64 op MPS doesn't support):
   python analysis/anychange_zeroshot_eval.py \
-      --data_root /Users/douhuanmin/dataset --datasets levircd_mini \
+      --data_root /home/dhm/dataset --datasets levircd_mini \
       --phase test --limit 2
 """
+
 import argparse
 import csv
 import json
@@ -47,6 +48,7 @@ from skimage.io import imread
 from tqdm import tqdm
 
 import sys
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from utils.tools import MetricsAccumulator
@@ -58,9 +60,11 @@ ROOT = Path(__file__).resolve().parents[1]
 # ModelScope mirror (works from CN networks where dl.fbaipublicfiles.com is
 # blocked); exact byte sizes gate resume/verify. Sizes from the official SAM
 # release, vit_h content-verified via torch.load on 2026-12-06.
-MODELSCOPE_URL = ("https://modelscope.cn/api/v1/models/"
-                  "yatengLG/ISAT_with_segment_anything_checkpoints/repo"
-                  "?Revision=master&FilePath=checkpoints%2F{fname}")
+MODELSCOPE_URL = (
+    "https://modelscope.cn/api/v1/models/"
+    "yatengLG/ISAT_with_segment_anything_checkpoints/repo"
+    "?Revision=master&FilePath=checkpoints%2F{fname}"
+)
 SAM_SIZES = {
     "vit_h": 2564550879,
     "vit_l": 1244184278,
@@ -84,7 +88,9 @@ def ensure_sam_checkpoint(path: Path, model_type: str) -> None:
     if path.exists() and path.stat().st_size == expected:
         return
     if path.exists():
-        print(f"{path.name}: wrong size ({path.stat().st_size} != {expected}), redownloading")
+        print(
+            f"{path.name}: wrong size ({path.stat().st_size} != {expected}), redownloading"
+        )
         path.unlink()
 
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -94,6 +100,7 @@ def ensure_sam_checkpoint(path: Path, model_type: str) -> None:
     print("tip (AutoDL): `source /etc/network_turbo` first for a faster route")
 
     from tqdm import tqdm
+
     for attempt in range(1, 4):
         try:
             start = part.stat().st_size if part.exists() else 0
@@ -103,9 +110,16 @@ def ensure_sam_checkpoint(path: Path, model_type: str) -> None:
                     start = 0
                 mode = "ab" if start else "wb"
                 total = expected
-                with open(part, mode) as f, tqdm(total=total, initial=start,
-                                                 unit="B", unit_scale=True,
-                                                 desc=path.name) as bar:
+                with (
+                    open(part, mode) as f,
+                    tqdm(
+                        total=total,
+                        initial=start,
+                        unit="B",
+                        unit_scale=True,
+                        desc=path.name,
+                    ) as bar,
+                ):
                     while True:
                         chunk = resp.read(1 << 20)
                         if not chunk:
@@ -113,18 +127,22 @@ def ensure_sam_checkpoint(path: Path, model_type: str) -> None:
                         f.write(chunk)
                         bar.update(len(chunk))
             if part.stat().st_size != expected:
-                raise IOError(f"incomplete download: {part.stat().st_size} != {expected}")
+                raise IOError(
+                    f"incomplete download: {part.stat().st_size} != {expected}"
+                )
             part.replace(path)
             print(f"checkpoint ready: {path}")
             return
         except (URLError, socket.timeout, ConnectionError, IOError) as e:
             kept = part.stat().st_size if part.exists() else 0
-            print(f"attempt {attempt}/3 failed ({e}); "
-                  f"{'resuming from %d bytes' % kept if kept else 'restarting'}")
+            print(
+                f"attempt {attempt}/3 failed ({e}); "
+                f"{'resuming from %d bytes' % kept if kept else 'restarting'}"
+            )
             time.sleep(5)
     raise RuntimeError(
         f"could not download {path.name} after 3 attempts; download it manually:\n"
-        f"  curl -L -o {path} \"{url}\""
+        f'  curl -L -o {path} "{url}"'
     )
 
 
@@ -146,7 +164,9 @@ def load_rgb(path: Path) -> np.ndarray:
 
 def rasterize(changemasks, shape) -> np.ndarray:
     """Union of the returned change masks -> binary map [H, W] (bool)."""
-    from torchange.models.segment_any_change.segment_anything.utils.amg import rle_to_mask
+    from torchange.models.segment_any_change.segment_anything.utils.amg import (
+        rle_to_mask,
+    )
 
     pred = np.zeros(shape, dtype=bool)
     for rle in changemasks["rles"]:
@@ -173,16 +193,19 @@ def _import_anychange():
     except Exception:
         if "datasets" not in sys.modules:
             stub = types.ModuleType("datasets")
+
             def _missing(*_a, **_k):
                 raise RuntimeError(
                     "torchange's HF data builder needs a working 'datasets' "
                     "install (pip install -U datasets huggingface_hub), "
                     "but it is broken in this env; the eval path never uses it"
                 )
+
             stub.load_dataset = _missing
             stub.concatenate_datasets = _missing
             sys.modules["datasets"] = stub
     from torchange.models.segment_any_change import AnyChange
+
     return AnyChange
 
 
@@ -193,20 +216,25 @@ def build_model(opt, device: torch.device):
     if str(m.device) != str(device):  # torchange picks cuda/cpu on its own
         m.device = device
         m.sam = m.sam.to(device)
-    m.make_mask_generator(points_per_side=opt.points_per_side,
-                          points_per_batch=opt.points_per_batch,
-                          stability_score_thresh=opt.stability)
+    m.make_mask_generator(
+        points_per_side=opt.points_per_side,
+        points_per_batch=opt.points_per_batch,
+        stability_score_thresh=opt.stability,
+    )
     # demo.ipynb / anychange_cached_demo.py hyperparameters
-    m.set_hyperparameters(change_confidence_threshold=opt.conf_thresh,
-                          auto_threshold=opt.auto_threshold,
-                          use_normalized_feature=not opt.no_normalized_feature,
-                          match_hist=opt.match_hist,
-                          bitemporal_match=not opt.no_bitemporal_match)
+    m.set_hyperparameters(
+        change_confidence_threshold=opt.conf_thresh,
+        auto_threshold=opt.auto_threshold,
+        use_normalized_feature=not opt.no_normalized_feature,
+        match_hist=opt.match_hist,
+        bitemporal_match=not opt.no_bitemporal_match,
+    )
     return m
 
 
 def _amp_ctx(opt, device):
     from contextlib import nullcontext
+
     if opt.amp and device.type == "cuda":
         return torch.autocast("cuda", dtype=torch.bfloat16)
     return nullcontext()
@@ -233,8 +261,13 @@ def batched_encode(model, imgs):
     x = predictor.model.preprocess(torch.stack(canvases).to(model.device))
     with torch.no_grad():
         emb = predictor.model.image_encoder(x)
-    return [{"image_embedding": emb[i:i + 1].half().cpu(),
-             "original_size": tuple(img.shape[:2])} for i, img in enumerate(imgs)]
+    return [
+        {
+            "image_embedding": emb[i : i + 1].half().cpu(),
+            "original_size": tuple(img.shape[:2]),
+        }
+        for i, img in enumerate(imgs)
+    ]
 
 
 def ensure_embeddings(model, opt, device, todo_names, a_dir, b_dir, cache_dir):
@@ -259,31 +292,45 @@ def ensure_embeddings(model, opt, device, todo_names, a_dir, b_dir, cache_dir):
     # CPU matrix ops don't benefit from batching (measured 8x slower); batch on GPU only
     half = 1 if device.type == "cpu" else max(opt.enc_batch // 2, 1)
     from safetensors.torch import save_file
+
     img_size = model.maskgen.predictor.model.image_encoder.img_size
     side = img_size if isinstance(img_size, int) else img_size[0]
     input_size = (side, side)
-    for i in tqdm(range(0, len(missing), half), desc=f"embed precompute [{cache_dir.name}]", unit="batch"):
-        chunk = missing[i:i + half]
-        imgs = [load_rgb(a_dir / n) for n in chunk] + [load_rgb(b_dir / n) for n in chunk]
+    for i in tqdm(
+        range(0, len(missing), half),
+        desc=f"embed precompute [{cache_dir.name}]",
+        unit="batch",
+    ):
+        chunk = missing[i : i + half]
+        imgs = [load_rgb(a_dir / n) for n in chunk] + [
+            load_rgb(b_dir / n) for n in chunk
+        ]
         with _amp_ctx(opt, device):
             embs = batched_encode(model, imgs)
         k = len(chunk)
         for j, n in enumerate(chunk):
-            save_file({
-                "t1": embs[j]["image_embedding"],
-                "t2": embs[k + j]["image_embedding"],
-                "original_size": torch.tensor(embs[j]["original_size"]),
-                "input_size": torch.tensor(input_size),
-            }, paths[Path(n).stem])
+            save_file(
+                {
+                    "t1": embs[j]["image_embedding"],
+                    "t2": embs[k + j]["image_embedding"],
+                    "original_size": torch.tensor(embs[j]["original_size"]),
+                    "input_size": torch.tensor(input_size),
+                },
+                paths[Path(n).stem],
+            )
     return paths
 
 
 def forward_postprocess(model, changemasks):
     """Replicate SegmentAnyChange.forward's postprocessing (NMS + top-1000)."""
     from torchvision.ops.boxes import batched_nms
-    keep = batched_nms(changemasks["boxes"].float(), changemasks["iou_preds"],
-                       torch.zeros_like(changemasks["boxes"][:, 0]),
-                       iou_threshold=model.maskgen.box_nms_thresh)
+
+    keep = batched_nms(
+        changemasks["boxes"].float(),
+        changemasks["iou_preds"],
+        torch.zeros_like(changemasks["boxes"][:, 0]),
+        iou_threshold=model.maskgen.box_nms_thresh,
+    )
     changemasks.filter(keep)
     if len(changemasks["rles"]) > 1000:
         scores = changemasks["change_confidence"]
@@ -304,17 +351,23 @@ def predict_pair(model, im1, im2, cache_file=None):
     t0 = time.time()
     if cache_file is not None and Path(cache_file).exists():
         d = load_file(str(cache_file))
-        model.set_cached_embedding({k: v.float() if k in ("t1", "t2") else v
-                                    for k, v in d.items()})
+        model.set_cached_embedding(
+            {k: v.float() if k in ("t1", "t2") else v for k, v in d.items()}
+        )
     else:
         model.extract_image_embedding(im1, im2)
         if cache_file is not None:
-            save_file({
-                "t1": model.embed_data1["image_embedding"].float().half().cpu(),
-                "t2": model.embed_data2["image_embedding"].float().half().cpu(),
-                "original_size": torch.tensor(model.embed_data1["original_size"]),
-                "input_size": torch.tensor(tuple(model.maskgen.predictor.input_size)),
-            }, str(cache_file))
+            save_file(
+                {
+                    "t1": model.embed_data1["image_embedding"].float().half().cpu(),
+                    "t2": model.embed_data2["image_embedding"].float().half().cpu(),
+                    "original_size": torch.tensor(model.embed_data1["original_size"]),
+                    "input_size": torch.tensor(
+                        tuple(model.maskgen.predictor.input_size)
+                    ),
+                },
+                str(cache_file),
+            )
     embed_sec = time.time() - t0
 
     t1 = time.time()
@@ -330,11 +383,13 @@ def eval_dataset(opt, ds: str, device: torch.device) -> dict:
     l_dir = Path(opt.data_root) / ds / phase / "label"
     for d in (a_dir, b_dir, l_dir):
         if not d.is_dir():
-            raise FileNotFoundError(f"missing {d} — expected <data_root>/{ds}/{phase}/{{A,B,label}}")
+            raise FileNotFoundError(
+                f"missing {d} — expected <data_root>/{ds}/{phase}/{{A,B,label}}"
+            )
 
     names = sorted(n for n in os.listdir(a_dir) if Path(n).suffix.lower() in IMG_EXTS)
     if opt.limit:
-        names = names[:opt.limit]
+        names = names[: opt.limit]
 
     out_dir = Path(opt.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -351,7 +406,9 @@ def eval_dataset(opt, ds: str, device: torch.device) -> dict:
 
     todo = [n for n in names if Path(n).stem not in done]
     if not todo:
-        print(f"[{ds}/{phase}] all {len(names)} pairs already evaluated, aggregating only")
+        print(
+            f"[{ds}/{phase}] all {len(names)} pairs already evaluated, aggregating only"
+        )
 
     mask_dir = None
     if opt.save_masks and todo:
@@ -368,7 +425,9 @@ def eval_dataset(opt, ds: str, device: torch.device) -> dict:
             # model-qualified: vit_b/vit_h embeddings have the same shape, a shared
             # cache would silently feed one model's features to the other
             cache_dir = Path(opt.embed_cache) / f"{ds}_{phase}_{opt.model}"
-            cache_paths = ensure_embeddings(model, opt, device, todo, a_dir, b_dir, cache_dir)
+            cache_paths = ensure_embeddings(
+                model, opt, device, todo, a_dir, b_dir, cache_dir
+            )
 
     acc = MetricsAccumulator()  # running stats over pairs done in THIS process
     embed_total = match_total = 0.0
@@ -382,7 +441,8 @@ def eval_dataset(opt, ds: str, device: torch.device) -> dict:
             model.clear_cached_embedding()  # forward() reuses embed_data across calls!
             with _amp_ctx(opt, device):
                 changemasks, embed_sec, match_sec = predict_pair(
-                    model, im1, im2, cache_paths.get(stem))
+                    model, im1, im2, cache_paths.get(stem)
+                )
             sec = time.time() - t0
             embed_total += embed_sec
             match_total += match_sec
@@ -396,15 +456,22 @@ def eval_dataset(opt, ds: str, device: torch.device) -> dict:
 
             acc.update(gt >= 128, pred)
             if mask_dir is not None:
-                Image.fromarray(pred.astype(np.uint8) * 255).save(mask_dir / f"{stem}.png")
-            f.write(json.dumps({
-                "stem": stem,
-                "n_masks": int(len(changemasks["rles"])),
-                "sec": round(sec, 2),
-                "embed_sec": round(embed_sec, 2),
-                "match_sec": round(match_sec, 2),
-                **per_pair_counts(gt >= 128, pred),
-            }) + "\n")
+                Image.fromarray(pred.astype(np.uint8) * 255).save(
+                    mask_dir / f"{stem}.png"
+                )
+            f.write(
+                json.dumps(
+                    {
+                        "stem": stem,
+                        "n_masks": int(len(changemasks["rles"])),
+                        "sec": round(sec, 2),
+                        "embed_sec": round(embed_sec, 2),
+                        "match_sec": round(match_sec, 2),
+                        **per_pair_counts(gt >= 128, pred),
+                    }
+                )
+                + "\n"
+            )
             f.flush()
 
     # aggregate over the FULL jsonl (resume-safe: includes earlier runs)
@@ -416,15 +483,30 @@ def eval_dataset(opt, ds: str, device: torch.device) -> dict:
     total.tp = sum(r["tp"] for r in records)
     metrics = total.metrics_dict()
     metrics["n_pairs"] = len(records)
-    metrics["masks_per_pair"] = round(float(np.mean([r["n_masks"] for r in records])), 2) if records else 0.0
-    metrics["sec_per_pair"] = round(float(np.mean([r["sec"] for r in records])), 2) if records else 0.0
+    metrics["masks_per_pair"] = (
+        round(float(np.mean([r["n_masks"] for r in records])), 2) if records else 0.0
+    )
+    metrics["sec_per_pair"] = (
+        round(float(np.mean([r["sec"] for r in records])), 2) if records else 0.0
+    )
     staged = [r for r in records if "embed_sec" in r]
-    metrics["embed_sec_per_pair"] = round(float(np.mean([r["embed_sec"] for r in staged])), 2) if staged else 0.0
-    metrics["match_sec_per_pair"] = round(float(np.mean([r["match_sec"] for r in staged])), 2) if staged else 0.0
+    metrics["embed_sec_per_pair"] = (
+        round(float(np.mean([r["embed_sec"] for r in staged])), 2) if staged else 0.0
+    )
+    metrics["match_sec_per_pair"] = (
+        round(float(np.mean([r["match_sec"] for r in staged])), 2) if staged else 0.0
+    )
 
-    summary = {"dataset": ds, "phase": phase, "device": str(device),
-               "model": opt.model, **metrics}
-    (out_dir / f"{ds}_{phase}_{opt.model}.json").write_text(json.dumps(summary, indent=2))
+    summary = {
+        "dataset": ds,
+        "phase": phase,
+        "device": str(device),
+        "model": opt.model,
+        **metrics,
+    }
+    (out_dir / f"{ds}_{phase}_{opt.model}.json").write_text(
+        json.dumps(summary, indent=2)
+    )
     return summary
 
 
@@ -440,43 +522,81 @@ def per_pair_counts(gt: np.ndarray, pred: np.ndarray) -> dict:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--data_root", default="/Users/douhuanmin/dataset/")
-    ap.add_argument("--datasets", nargs="+", required=True,
-                    help="dataset dir names under data_root (e.g. SYSU NJDS LEVIR_CD WHU)")
+    ap.add_argument("--data_root", default="/home/dhm/dataset/cliped_ds/")
+    ap.add_argument(
+        "--datasets",
+        nargs="+",
+        required=True,
+        help="dataset dir names under data_root (e.g. SYSU NJDS LEVIR_CD WHU)",
+    )
     ap.add_argument("--phase", default="test", choices=["train", "test", "val"])
-    ap.add_argument("--limit", type=int, default=None, help="evaluate only the first N pairs")
-    ap.add_argument("--device", default="auto", choices=["auto", "cuda", "mps", "cpu"],
-                    help="auto = cuda if available else cpu (matches torchange). "
-                         "mps currently breaks in torchange mask generation (float64)")
+    ap.add_argument(
+        "--limit", type=int, default=None, help="evaluate only the first N pairs"
+    )
+    ap.add_argument(
+        "--device",
+        default="auto",
+        choices=["auto", "cuda", "mps", "cpu"],
+        help="auto = cuda if available else cpu (matches torchange). "
+        "mps currently breaks in torchange mask generation (float64)",
+    )
     ap.add_argument("--model", default="vit_h", choices=["vit_h", "vit_l", "vit_b"])
-    ap.add_argument("--sam_ckpt", type=Path, default=None,
-                    help="SAM checkpoint path; defaults to <repo root>/<sam_<model> file>")
+    ap.add_argument(
+        "--sam_ckpt",
+        type=Path,
+        default=None,
+        help="SAM checkpoint path; defaults to <repo root>/<sam_<model> file>",
+    )
     ap.add_argument("--points_per_side", type=int, default=32)
-    ap.add_argument("--points_per_batch", type=int, default=64,
-                    help="decoder point prompts per forward; default is torchange's 64 "
-                         "(=16 decoder calls per image at pps=32). Raise to 256-1024 on "
-                         "GPU for a large speedup, same masks")
+    ap.add_argument(
+        "--points_per_batch",
+        type=int,
+        default=64,
+        help="decoder point prompts per forward; default is torchange's 64 "
+        "(=16 decoder calls per image at pps=32). Raise to 256-1024 on "
+        "GPU for a large speedup, same masks",
+    )
     ap.add_argument("--stability", type=float, default=0.95)
-    ap.add_argument("--conf_thresh", type=float, default=145,
-                    help="change_confidence_threshold (angle in degrees)")
-    ap.add_argument("--embed_cache", default=None,
-                    help="dir for per-pair SAM embedding caches (batched-encoder "
-                         "precompute; reused across reruns/sweeps). Same format as "
-                         "the SAM priors")
-    ap.add_argument("--enc_batch", type=int, default=8,
-                    help="images per batched encoder forward during precompute")
-    ap.add_argument("--amp", action="store_true",
-                    help="bf16 autocast on cuda (encoder+decoder); small numeric drift")
+    ap.add_argument(
+        "--conf_thresh",
+        type=float,
+        default=145,
+        help="change_confidence_threshold (angle in degrees)",
+    )
+    ap.add_argument(
+        "--embed_cache",
+        default=None,
+        help="dir for per-pair SAM embedding caches (batched-encoder "
+        "precompute; reused across reruns/sweeps). Same format as "
+        "the SAM priors",
+    )
+    ap.add_argument(
+        "--enc_batch",
+        type=int,
+        default=8,
+        help="images per batched encoder forward during precompute",
+    )
+    ap.add_argument(
+        "--amp",
+        action="store_true",
+        help="bf16 autocast on cuda (encoder+decoder); small numeric drift",
+    )
     ap.add_argument("--auto_threshold", action="store_true")
     ap.add_argument("--no_normalized_feature", action="store_true")
     ap.add_argument("--no_bitemporal_match", action="store_true")
-    ap.add_argument("--match_hist", action="store_true",
-                    help="histogram-match t2 to t1 before matching")
+    ap.add_argument(
+        "--match_hist",
+        action="store_true",
+        help="histogram-match t2 to t1 before matching",
+    )
     ap.add_argument("--out_dir", default="results/anychange_zeroshot")
-    ap.add_argument("--save_masks", action="store_true",
-                    help="write each pair's binarized union prediction as PNG "
-                         "(0/255, label size) into masks_{ds}_{phase}_{model}/ under "
-                         "--out_dir — pseudo-labels for the co-training experiments")
+    ap.add_argument(
+        "--save_masks",
+        action="store_true",
+        help="write each pair's binarized union prediction as PNG "
+        "(0/255, label size) into masks_{ds}_{phase}_{model}/ under "
+        "--out_dir — pseudo-labels for the co-training experiments",
+    )
     opt = ap.parse_args()
 
     if opt.sam_ckpt is None:  # per-model default filename; auto-download fills it
@@ -490,17 +610,34 @@ def main():
     for ds in opt.datasets:
         summary = eval_dataset(opt, ds, device)
         rows.append(summary)
-        print(f"[{ds}/{opt.phase}] pairs={summary['n_pairs']} "
-              f"P={summary['precision']:.4f} R={summary['recall']:.4f} F1={summary['f1']:.4f} "
-              f"IoU={summary['iou']:.4f} mIoU={summary['miou']:.4f} OA={summary['oa']:.4f} "
-              f"Kappa={summary['kappa']:.4f} ({summary['sec_per_pair']}s/pair)")
+        print(
+            f"[{ds}/{opt.phase}] pairs={summary['n_pairs']} "
+            f"P={summary['precision']:.4f} R={summary['recall']:.4f} F1={summary['f1']:.4f} "
+            f"IoU={summary['iou']:.4f} mIoU={summary['miou']:.4f} OA={summary['oa']:.4f} "
+            f"Kappa={summary['kappa']:.4f} ({summary['sec_per_pair']}s/pair)"
+        )
 
     out_dir = Path(opt.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     csv_path = out_dir / f"summary_{opt.phase}.csv"
-    fields = ["dataset", "phase", "model", "device", "n_pairs", "masks_per_pair",
-              "precision", "recall", "f1", "iou", "miou", "oa", "kappa", "sec_per_pair",
-              "embed_sec_per_pair", "match_sec_per_pair"]
+    fields = [
+        "dataset",
+        "phase",
+        "model",
+        "device",
+        "n_pairs",
+        "masks_per_pair",
+        "precision",
+        "recall",
+        "f1",
+        "iou",
+        "miou",
+        "oa",
+        "kappa",
+        "sec_per_pair",
+        "embed_sec_per_pair",
+        "match_sec_per_pair",
+    ]
     new_file = not csv_path.exists()
     with csv_path.open("a", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")

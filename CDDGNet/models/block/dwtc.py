@@ -20,14 +20,15 @@ class DWTC(nn.Module):
                 nn.BatchNorm2d(in_channels),
                 nn.ReLU(inplace=True),
             )
-        self.extract2 = nn.Sequential(nn.Conv2d(in_channels, in_channels, (1, 1),
-                                               stride=(1, 1), bias=False),
-                                     nn.BatchNorm2d(in_channels),
-                                     nn.ReLU(inplace=True))
+        self.extract2 = nn.Sequential(
+            nn.Conv2d(in_channels, in_channels, (1, 1), stride=(1, 1), bias=False),
+            nn.BatchNorm2d(in_channels),
+            nn.ReLU(inplace=True),
+        )
         self.fa = FrequencyAttentionModule(in_channels // 4)
 
     def forward(self, x):
-        list1 = torch.split(x,self.in_channels//4,dim=1)
+        list1 = torch.split(x, self.in_channels // 4, dim=1)
         list1 = list(list1)
         ll = list1[0]
         lh = list1[1]
@@ -42,7 +43,7 @@ class DWTC(nn.Module):
         feats = F.relu(self.linear_1(feats))
         feats = torch.tanh(feats)
         feats = feats.view((n_b, 4, 1, 1))
-        y = torch.split(feats,1,dim=1)
+        y = torch.split(feats, 1, dim=1)
         y = list(y)
         rll = torch.mul(y[0], ll_fa)
         ll = rll * h_fa + ll

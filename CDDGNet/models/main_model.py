@@ -39,7 +39,9 @@ class ChangeDetection(nn.Module):
 
     def forward_once(self, xa, xb):
         _, _, h_input, w_input = xa.shape
-        assert xa.shape == xb.shape, "The two images are not the same size, please check it."
+        assert xa.shape == xb.shape, (
+            "The two images are not the same size, please check it."
+        )
         padded_height = ((h_input + 31) // 32) * 32
         padded_width = ((w_input + 31) // 32) * 32
         pad_height = padded_height - h_input
@@ -66,21 +68,40 @@ class ChangeDetection(nn.Module):
                 max(32, int(round(h * single_scale / 32)) * 32),
                 max(32, int(round(w * single_scale / 32)) * 32),
             )
-            xa_size = F.interpolate(xa, single_scale, mode='bilinear', align_corners=True)
-            xb_size = F.interpolate(xb, single_scale, mode='bilinear', align_corners=True)
+            xa_size = F.interpolate(
+                xa, single_scale, mode="bilinear", align_corners=True
+            )
+            xb_size = F.interpolate(
+                xb, single_scale, mode="bilinear", align_corners=True
+            )
             out_1 = self.forward_once(xa_size, xb_size)[0]
             if self.dl:
                 out1_1, out1_2 = out_1
                 probabilities1.append(
-                    F.interpolate(F.softmax(out1_1, dim=1), size=(h, w), mode="bilinear", align_corners=False)
+                    F.interpolate(
+                        F.softmax(out1_1, dim=1),
+                        size=(h, w),
+                        mode="bilinear",
+                        align_corners=False,
+                    )
                 )
                 probabilities2.append(
-                    F.interpolate(F.softmax(out1_2, dim=1), size=(h, w), mode="bilinear", align_corners=False)
+                    F.interpolate(
+                        F.softmax(out1_2, dim=1),
+                        size=(h, w),
+                        mode="bilinear",
+                        align_corners=False,
+                    )
                 )
             else:
                 out1_1 = out_1
                 probabilities1.append(
-                    F.interpolate(F.softmax(out1_1, dim=1), size=(h, w), mode="bilinear", align_corners=False)
+                    F.interpolate(
+                        F.softmax(out1_1, dim=1),
+                        size=(h, w),
+                        mode="bilinear",
+                        align_corners=False,
+                    )
                 )
 
         mean1 = torch.stack(probabilities1).mean(dim=0)
@@ -89,30 +110,39 @@ class ChangeDetection(nn.Module):
         return mean1
 
     def head_forward(self, change, out_size):
-        out1 = F.interpolate(self.head1(change), size=out_size, mode='bilinear', align_corners=True)
-        out2 = F.interpolate(self.head2(change), size=out_size,
-                             mode='bilinear', align_corners=True) if self.dl else None
+        out1 = F.interpolate(
+            self.head1(change), size=out_size, mode="bilinear", align_corners=True
+        )
+        out2 = (
+            F.interpolate(
+                self.head2(change), size=out_size, mode="bilinear", align_corners=True
+            )
+            if self.dl
+            else None
+        )
         return (out1, out2) if self.dl else out1
 
-    def _init_weight(self, pretrain=''):
+    def _init_weight(self, pretrain=""):
         for m in self.modules():
             if isinstance(m, nn.Conv2d):
-                nn.init.kaiming_normal_(m.weight, mode='fan_out', nonlinearity='relu')
+                nn.init.kaiming_normal_(m.weight, mode="fan_out", nonlinearity="relu")
             elif isinstance(m, nn.BatchNorm2d):
                 nn.init.constant_(m.weight, 1)
                 nn.init.constant_(m.bias, 0)
-        if pretrain.endswith('.pt'):
+        if pretrain.endswith(".pt"):
             try:
-                checkpoint = torch.load(pretrain, map_location='cpu', weights_only=False)
+                checkpoint = torch.load(
+                    pretrain, map_location="cpu", weights_only=False
+                )
             except TypeError:  # torch < 1.13 has no weights_only kwarg
-                checkpoint = torch.load(pretrain, map_location='cpu')
+                checkpoint = torch.load(pretrain, map_location="cpu")
             if isinstance(checkpoint, nn.DataParallel):
                 checkpoint = checkpoint.module
 
             if isinstance(checkpoint, nn.Module):
                 checkpoint = checkpoint.state_dict()
-            elif isinstance(checkpoint, dict) and 'state_dict' in checkpoint:
-                checkpoint = checkpoint['state_dict']
+            elif isinstance(checkpoint, dict) and "state_dict" in checkpoint:
+                checkpoint = checkpoint["state_dict"]
 
             model_dict = self.state_dict()
             pretrained_dict = {
@@ -122,33 +152,42 @@ class ChangeDetection(nn.Module):
             }
             model_dict.update(pretrained_dict)
             self.load_state_dict(OrderedDict(model_dict), strict=True)
-            print("=> ChangeDetection load {}/{} items from: {}".format(len(pretrained_dict),
-                                                                        len(model_dict), pretrain))
+            print(
+                "=> ChangeDetection load {}/{} items from: {}".format(
+                    len(pretrained_dict), len(model_dict), pretrain
+                )
+            )
 
     def load_pretrained(self, checkpoint_path):
 
         try:
-            checkpoint = torch.load(checkpoint_path, map_location='cpu', weights_only=False)
+            checkpoint = torch.load(
+                checkpoint_path, map_location="cpu", weights_only=False
+            )
         except TypeError:  # torch < 1.13 has no weights_only kwarg
-            checkpoint = torch.load(checkpoint_path, map_location='cpu')
+            checkpoint = torch.load(checkpoint_path, map_location="cpu")
         if isinstance(checkpoint, nn.DataParallel):
             checkpoint = checkpoint.module
         if isinstance(checkpoint, nn.Module):
             checkpoint = checkpoint.state_dict()
         elif isinstance(checkpoint, dict):
-            checkpoint = checkpoint.get('model_state_dict', checkpoint.get('state_dict', checkpoint))
+            checkpoint = checkpoint.get(
+                "model_state_dict", checkpoint.get("state_dict", checkpoint)
+            )
 
         model_dict = self.state_dict()
         pretrained_dict = {
-            key.removeprefix('module.'): value
+            key.removeprefix("module."): value
             for key, value in checkpoint.items()
-            if key.removeprefix('module.') in model_dict
-            and model_dict[key.removeprefix('module.')].shape == value.shape
+            if key.removeprefix("module.") in model_dict
+            and model_dict[key.removeprefix("module.")].shape == value.shape
         }
         self.load_state_dict(pretrained_dict, strict=False)
-        print("=> Loaded {}/{} tensors from {}".format(
-            len(pretrained_dict), len(model_dict), checkpoint_path
-        ))
+        print(
+            "=> Loaded {}/{} tensors from {}".format(
+                len(pretrained_dict), len(model_dict), checkpoint_path
+            )
+        )
         return len(pretrained_dict)
 
     def _create_backbone(self, backbone):
@@ -171,11 +210,13 @@ class ChangeDetection(nn.Module):
             )
         else:
             raise ValueError(
-                'Only siamese_wavelet_resnet18 and changerwkv are supported; received: {}'.format(backbone)
+                "Only siamese_wavelet_resnet18 and changerwkv are supported; received: {}".format(
+                    backbone
+                )
             )
 
     def _create_neck(self, neck):
-        if 'fpn' in neck:
+        if "fpn" in neck:
             self.neck = FPNNeck(
                 self.inplanes,
                 neck,
@@ -184,7 +225,7 @@ class ChangeDetection(nn.Module):
             )
 
     def _select_head(self, head):
-        if head == 'fcn':
+        if head == "fcn":
             return FCNHead(self.inplanes, 2)
 
     def _create_heads(self, head):
@@ -197,14 +238,22 @@ class EnsembleModel(nn.Module):
         super(EnsembleModel, self).__init__()
         self.method = method
         self.models_list = nn.ModuleList()
-        assert isinstance(ckp_paths, list), "ckp_path must be a list: {}".format(ckp_paths)
-        print("-"*50+"\n--Ensamble method: {}".format(method))
+        assert isinstance(ckp_paths, list), "ckp_path must be a list: {}".format(
+            ckp_paths
+        )
+        print("-" * 50 + "\n--Ensamble method: {}".format(method))
         for ckp_path in ckp_paths:
             if os.path.isdir(ckp_path):
-                raise ValueError("Provide a checkpoint file path, not a directory: {}".format(ckp_path))
+                raise ValueError(
+                    "Provide a checkpoint file path, not a directory: {}".format(
+                        ckp_path
+                    )
+                )
             print("--Load model: {}".format(ckp_path))
             try:
-                checkpoint = torch.load(ckp_path, map_location=device, weights_only=False)
+                checkpoint = torch.load(
+                    ckp_path, map_location=device, weights_only=False
+                )
             except TypeError:  # torch < 1.13 has no weights_only kwarg
                 checkpoint = torch.load(ckp_path, map_location=device)
             if not (
@@ -213,7 +262,9 @@ class EnsembleModel(nn.Module):
                 and isinstance(checkpoint.get("model_config"), dict)
             ):
                 raise ValueError(
-                    "Checkpoint must contain model_state_dict and model_config dictionaries: {}".format(ckp_path)
+                    "Checkpoint must contain model_state_dict and model_config dictionaries: {}".format(
+                        ckp_path
+                    )
                 )
             config = checkpoint["model_config"]
             model_opt = SimpleNamespace(
@@ -221,7 +272,6 @@ class EnsembleModel(nn.Module):
                 frequency_strategy=config.get("frequency_strategy", "all_stages"),
                 vrwkv_size=config.get("vrwkv_size", "small"),
                 vrwkv_drop_path=config.get("vrwkv_drop_path", 0.05),
-
                 base_channels=config.get("base_channels", 64),
                 wavelet_bottleneck_ratio=config.get("wavelet_bottleneck_ratio", 0),
                 neck=config.get("neck", "fpn+aspp+fuse+drop"),
@@ -249,10 +299,16 @@ class EnsembleModel(nn.Module):
             outs, diff1, diff2, diff3, diff4 = self.models_list[0](xa, xb, tta)
             raw_output = outs
             if isinstance(outs, tuple):
-                probabilities = outs if tta else tuple(F.softmax(out, dim=1) for out in outs)
-                predictions = tuple(torch.argmax(probability, dim=1) for probability in probabilities)
-                return predictions if self.models_list[0].dl else (
-                    predictions[0], diff1, diff2, diff3, diff4, raw_output
+                probabilities = (
+                    outs if tta else tuple(F.softmax(out, dim=1) for out in outs)
+                )
+                predictions = tuple(
+                    torch.argmax(probability, dim=1) for probability in probabilities
+                )
+                return (
+                    predictions
+                    if self.models_list[0].dl
+                    else (predictions[0], diff1, diff2, diff3, diff4, raw_output)
                 )
             probability = outs if tta else F.softmax(outs, dim=1)
             prediction = torch.argmax(probability, dim=1)
@@ -286,7 +342,9 @@ class EnsembleModel(nn.Module):
 
 class ModelEMA:
     def __init__(self, model, decay=0.96):
-        self.shadow1 = deepcopy(model.module if self.is_parallel(model) else model).eval()
+        self.shadow1 = deepcopy(
+            model.module if self.is_parallel(model) else model
+        ).eval()
         self.decay = decay
         for p in self.shadow1.parameters():
             p.requires_grad_(False)
@@ -296,24 +354,31 @@ class ModelEMA:
 
     def update(self, model):
         with torch.no_grad():
-            msd = model.module.state_dict() if self.is_parallel(model) else model.state_dict()
+            msd = (
+                model.module.state_dict()
+                if self.is_parallel(model)
+                else model.state_dict()
+            )
             for k, v in self.shadow1.state_dict().items():
                 if v.dtype.is_floating_point:
                     v *= self.decay
-                    v += (1. - self.decay) * msd[k].detach()
+                    v += (1.0 - self.decay) * msd[k].detach()
             for k, v in self.shadow2.state_dict().items():
                 if v.dtype.is_floating_point:
                     v *= 0.95
-                    v += (1. - 0.95) * msd[k].detach()
+                    v += (1.0 - 0.95) * msd[k].detach()
             for k, v in self.shadow3.state_dict().items():
                 if v.dtype.is_floating_point:
                     v *= 0.94
-                    v += (1. - 0.94) * msd[k].detach()
+                    v += (1.0 - 0.94) * msd[k].detach()
         self.update_count += 1
 
     @staticmethod
     def is_parallel(model):
-        return type(model) in (nn.parallel.DataParallel, nn.parallel.DistributedDataParallel)
+        return type(model) in (
+            nn.parallel.DataParallel,
+            nn.parallel.DistributedDataParallel,
+        )
 
 
 class ModelSWA:
@@ -326,22 +391,37 @@ class ModelSWA:
         if self.update_count >= self.epoch_threshold:
             with torch.no_grad():
                 if self.swa_model is None:
-                    self.swa_model = deepcopy(model.module) if self.is_parallel(model) else deepcopy(model)
+                    self.swa_model = (
+                        deepcopy(model.module)
+                        if self.is_parallel(model)
+                        else deepcopy(model)
+                    )
                 else:
-                    msd = model.module.state_dict() if self.is_parallel(model) else model.state_dict()
+                    msd = (
+                        model.module.state_dict()
+                        if self.is_parallel(model)
+                        else model.state_dict()
+                    )
                     for k, v in self.swa_model.state_dict().items():
                         if v.dtype.is_floating_point:
-                            v *= (self.update_count - self.epoch_threshold)
+                            v *= self.update_count - self.epoch_threshold
                             v += msd[k].detach()
-                            v /= (self.update_count - self.epoch_threshold + 1)
+                            v /= self.update_count - self.epoch_threshold + 1
         self.update_count += 1
 
     def save(self, swa_ckp_dir_path):
         if self.update_count >= self.epoch_threshold:
-            swa_file_path = os.path.join(swa_ckp_dir_path, "swa_{}_{}.pt".format(
-                self.update_count-1, self.update_count-self.epoch_threshold))
+            swa_file_path = os.path.join(
+                swa_ckp_dir_path,
+                "swa_{}_{}.pt".format(
+                    self.update_count - 1, self.update_count - self.epoch_threshold
+                ),
+            )
             torch.save(self.swa_model, swa_file_path)
 
     @staticmethod
     def is_parallel(model):
-        return type(model) in (nn.parallel.DataParallel, nn.parallel.DistributedDataParallel)
+        return type(model) in (
+            nn.parallel.DataParallel,
+            nn.parallel.DistributedDataParallel,
+        )

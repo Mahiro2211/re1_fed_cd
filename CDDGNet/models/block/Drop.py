@@ -3,19 +3,17 @@ from torch import nn
 
 
 class DropBlock(nn.Module):
-    
-
     def __init__(self, rate=0.15, size=7, step=50):
         super().__init__()
         self.drop = LinearScheduler(
-            DropBlock2D(block_size=size, drop_prob=0.),
+            DropBlock2D(block_size=size, drop_prob=0.0),
             start_value=0,
             stop_value=rate,
-            nr_steps=step
+            nr_steps=step,
         )
 
     def forward(self, feats: list):
-        
+
         if self.training:
             for i, feat in enumerate(feats):
                 feat = self.drop(feat)
@@ -27,7 +25,7 @@ class DropBlock(nn.Module):
 
 
 def dropblock_step(model):
-    
+
     neck = model.module.neck if hasattr(model, "module") else model.neck
     for name in ("drop", "high_level_drop"):
         if hasattr(neck, name):

@@ -56,7 +56,11 @@ def resolve_amp(use_fp16, device, dtype="float16", logger=None):
         )
     else:
         cfg = AmpConfig(
-            False, device_type, None, False, dtype,
+            False,
+            device_type,
+            None,
+            False,
+            dtype,
             f"AMP is not supported on device type '{device_type}'; disabled",
         )
         if logger is not None:

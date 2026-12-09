@@ -29,5 +29,5 @@ class DiceLoss(nn.Module):
         dims = (0,) + tuple(range(2, true.ndimension() + 1))
         intersection = torch.sum(probas * true_1_hot, dims)
         cardinality = torch.sum(probas + true_1_hot, dims)
-        dice_loss = (2. * intersection / (cardinality + self.eps)).mean()
+        dice_loss = (2.0 * intersection / (cardinality + self.eps)).mean()
         return 1 - dice_loss

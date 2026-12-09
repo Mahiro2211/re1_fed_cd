@@ -4,8 +4,6 @@ import torch.nn.functional as F
 
 
 class FeatureContrastiveLoss(nn.Module):
-    
-
     def __init__(
         self,
         margin=1.0,
@@ -37,7 +35,7 @@ class FeatureContrastiveLoss(nn.Module):
         self.eps = eps
 
     def _resize_labels(self, labels, spatial_size):
-        
+
         if labels.dim() == 4:
             if labels.shape[1] != 1:
                 raise ValueError("4D labels must have exactly one channel")
@@ -47,7 +45,7 @@ class FeatureContrastiveLoss(nn.Module):
 
         if labels.shape[-2:] != spatial_size:
             label_map = labels.unsqueeze(1).float()
-            
+
             is_downsampling = (
                 spatial_size[0] <= labels.shape[-2]
                 and spatial_size[1] <= labels.shape[-1]
@@ -56,9 +54,12 @@ class FeatureContrastiveLoss(nn.Module):
                 label_map = F.interpolate(label_map, size=spatial_size, mode="area")
                 labels = label_map.squeeze(1) >= self.label_threshold
             else:
-                labels = F.interpolate(
-                    label_map, size=spatial_size, mode="nearest"
-                ).squeeze(1) >= 0.5
+                labels = (
+                    F.interpolate(label_map, size=spatial_size, mode="nearest").squeeze(
+                        1
+                    )
+                    >= 0.5
+                )
         return labels.long()
 
     def _select_unchanged(self, distances, mask):
@@ -67,13 +68,13 @@ class FeatureContrastiveLoss(nn.Module):
             return values
 
         if self.outlier_trim_ratio > 0 and values.numel() > 1:
-            
-            trusted_count = max(1, int(values.numel() * (1.0 - self.outlier_trim_ratio)))
+            trusted_count = max(
+                1, int(values.numel() * (1.0 - self.outlier_trim_ratio))
+            )
             values = torch.topk(
                 values, k=trusted_count, largest=False, sorted=False
             ).values
 
-        
         keep = max(1, int(values.numel() * self.hard_negative_ratio))
         return torch.topk(values, k=keep, largest=True, sorted=False).values
 
@@ -94,9 +95,10 @@ class FeatureContrastiveLoss(nn.Module):
             change_mask = sample_label == 1
             terms = []
 
-            unchanged_distances = self._select_unchanged(sample_distance, unchanged_mask)
+            unchanged_distances = self._select_unchanged(
+                sample_distance, unchanged_mask
+            )
             if unchanged_distances.numel() > 0:
-                
                 terms.append(
                     F.smooth_l1_loss(
                         unchanged_distances,
@@ -107,7 +109,6 @@ class FeatureContrastiveLoss(nn.Module):
 
             change_distances = sample_distance[change_mask]
             if change_distances.numel() > 0 and self.change_weight > 0:
-                
                 change_loss = F.relu(self.margin - change_distances).square().mean()
                 terms.append(self.change_weight * change_loss)
 
@@ -115,7 +116,6 @@ class FeatureContrastiveLoss(nn.Module):
                 sample_losses.append(torch.stack(terms).sum())
 
         if not sample_losses:
-            
             return diff_features.sum() * 0.0
 
         return torch.stack(sample_losses).mean()

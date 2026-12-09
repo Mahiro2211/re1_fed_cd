@@ -21,6 +21,7 @@ To support a new student: add an adapter class with
 ``features(model, im1, im2) -> (output, f1, f2)`` and ``student_dim(opt)``,
 then register it in ``STUDENT_ADAPTERS`` — no model-class changes needed.
 """
+
 import warnings
 
 import torch.nn as nn
@@ -31,6 +32,7 @@ from losses.distill import PriorDistiller
 # --------------------------------------------------------------------------
 # Prior-dir resolution with legacy-name compatibility
 # --------------------------------------------------------------------------
+
 
 def resolve_prior_dir(opt):
     """Effective prior directory: --prior_dir (canonical) or --sam_prior_dir
@@ -51,6 +53,7 @@ def resolve_prior_dir(opt):
 # --------------------------------------------------------------------------
 # Student adapters
 # --------------------------------------------------------------------------
+
 
 class BitAdapter:
     """BIT (models/bit_cd.py): forward(return_features=True) yields the
@@ -93,8 +96,8 @@ class CDDGNetAdapter:
     """
 
     name = "cddgnet"
-    _T1_STAGE1_IDX = 0   # x1 in (x1, x2, x3, x4, y1, y2, y3, y4)
-    _T2_STAGE1_IDX = 4   # y1
+    _T1_STAGE1_IDX = 0  # x1 in (x1, x2, x3, x4, y1, y2, y3, y4)
+    _T2_STAGE1_IDX = 4  # y1
 
     def student_dim(self, opt):
         return getattr(opt, "base_channels", 32)
@@ -138,6 +141,7 @@ def get_distill_adapter(opt):
 # --------------------------------------------------------------------------
 # Assembly
 # --------------------------------------------------------------------------
+
 
 def build_distiller(opt, logger=None):
     """PriorDistiller for this run, or None when distillation is off.

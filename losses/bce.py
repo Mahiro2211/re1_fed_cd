@@ -12,14 +12,13 @@ class FocalLoss(nn.Module):
         self.gamma = gamma
         self.alpha = alpha
         if isinstance(alpha, (float, int)):
-            self.alpha = torch.Tensor([alpha, 1-alpha])
+            self.alpha = torch.Tensor([alpha, 1 - alpha])
         if isinstance(alpha, list):
             self.alpha = torch.Tensor(alpha)
         self.avg = avg
 
     def forward(self, input, target):
         if input.dim() > 2:
-            
             input = input.view(input.size(0), input.size(1), -1)
             input = input.transpose(1, 2)
             input = input.contiguous().view(-1, input.size(2))
@@ -36,7 +35,7 @@ class FocalLoss(nn.Module):
             at = self.alpha.gather(0, target.data.view(-1))
             logpt = logpt * Variable(at)
 
-        loss = -1 * (1-pt) ** self.gamma * logpt
+        loss = -1 * (1 - pt) ** self.gamma * logpt
         if self.avg:
             return loss.mean()
         else:
@@ -60,5 +59,7 @@ class BceTopkLoss(FocalLoss):
     def forward(self, input, target):
         loss = super(BceTopkLoss, self).forward(input, target)
         num_voxels = np.prod(loss.shape)
-        loss, _ = torch.topk(loss.view(-1), int(num_voxels * self.k / 100), sorted=False)
+        loss, _ = torch.topk(
+            loss.view(-1), int(num_voxels * self.k / 100), sorted=False
+        )
         return loss.mean()

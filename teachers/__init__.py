@@ -15,6 +15,7 @@ and call :func:`register`, then import the module at the bottom of this
 file. ``analysis/precompute_priors.py --teacher <name>`` picks it up —
 no changes anywhere else.
 """
+
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -57,9 +58,7 @@ def register(spec: TeacherSpec) -> None:
 
 def get_teacher(name: str) -> TeacherSpec:
     if name not in _TEACHERS:
-        raise ValueError(
-            f"unknown teacher '{name}'; available: {sorted(_TEACHERS)}"
-        )
+        raise ValueError(f"unknown teacher '{name}'; available: {sorted(_TEACHERS)}")
     return _TEACHERS[name]
 
 
@@ -70,4 +69,5 @@ def available_teachers() -> list:
 # Built-in teachers. Import side effects populate the registry; each module's
 # heavy dependencies are only imported inside its build_encoder factory.
 from teachers import sam  # noqa: E402,F401
-from teachers import dinov3
+from teachers import dinov3  # noqa: E402,F401
+from teachers import vpt_dinov3  # noqa: E402,F401

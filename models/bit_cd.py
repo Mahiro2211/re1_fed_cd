@@ -24,12 +24,23 @@ from torchvision import models as tv_models
 class TwoLayerConv2d(nn.Sequential):
     def __init__(self, in_channels, out_channels, kernel_size=3):
         super().__init__(
-            nn.Conv2d(in_channels, in_channels, kernel_size=kernel_size,
-                      padding=kernel_size // 2, stride=1, bias=False),
+            nn.Conv2d(
+                in_channels,
+                in_channels,
+                kernel_size=kernel_size,
+                padding=kernel_size // 2,
+                stride=1,
+                bias=False,
+            ),
             nn.BatchNorm2d(in_channels),
             nn.ReLU(),
-            nn.Conv2d(in_channels, out_channels, kernel_size=kernel_size,
-                      padding=kernel_size // 2, stride=1)
+            nn.Conv2d(
+                in_channels,
+                out_channels,
+                kernel_size=kernel_size,
+                padding=kernel_size // 2,
+                stride=1,
+            ),
         )
 
 
@@ -72,14 +83,14 @@ class PreNorm2(nn.Module):
 
 
 class FeedForward(nn.Module):
-    def __init__(self, dim, hidden_dim, dropout=0.):
+    def __init__(self, dim, hidden_dim, dropout=0.0):
         super().__init__()
         self.net = nn.Sequential(
             nn.Linear(dim, hidden_dim),
             nn.GELU(),
             nn.Dropout(dropout),
             nn.Linear(hidden_dim, dim),
-            nn.Dropout(dropout)
+            nn.Dropout(dropout),
         )
 
     def forward(self, x):
@@ -87,11 +98,11 @@ class FeedForward(nn.Module):
 
 
 class Cross_Attention(nn.Module):
-    def __init__(self, dim, heads=8, dim_head=64, dropout=0., softmax=True):
+    def __init__(self, dim, heads=8, dim_head=64, dropout=0.0, softmax=True):
         super().__init__()
         inner_dim = dim_head * heads
         self.heads = heads
-        self.scale = dim ** -0.5
+        self.scale = dim**-0.5
         self.softmax = softmax
         self.to_q = nn.Linear(dim, inner_dim, bias=False)
         self.to_k = nn.Linear(dim, inner_dim, bias=False)
@@ -103,34 +114,34 @@ class Cross_Attention(nn.Module):
         q = self.to_q(x)
         k = self.to_k(m)
         v = self.to_v(m)
-        q, k, v = map(lambda t: rearrange(t, 'b n (h d) -> b h n d', h=h), [q, k, v])
-        dots = torch.einsum('bhid,bhjd->bhij', q, k) * self.scale
+        q, k, v = map(lambda t: rearrange(t, "b n (h d) -> b h n d", h=h), [q, k, v])
+        dots = torch.einsum("bhid,bhjd->bhij", q, k) * self.scale
         if self.softmax:
             attn = dots.softmax(dim=-1)
         else:
             attn = dots
-        out = torch.einsum('bhij,bhjd->bhid', attn, v)
-        out = rearrange(out, 'b h n d -> b n (h d)')
+        out = torch.einsum("bhij,bhjd->bhid", attn, v)
+        out = rearrange(out, "b h n d -> b n (h d)")
         return self.to_out(out)
 
 
 class Attention(nn.Module):
-    def __init__(self, dim, heads=8, dim_head=64, dropout=0.):
+    def __init__(self, dim, heads=8, dim_head=64, dropout=0.0):
         super().__init__()
         inner_dim = dim_head * heads
         self.heads = heads
-        self.scale = dim ** -0.5
+        self.scale = dim**-0.5
         self.to_qkv = nn.Linear(dim, inner_dim * 3, bias=False)
         self.to_out = nn.Sequential(nn.Linear(inner_dim, dim), nn.Dropout(dropout))
 
     def forward(self, x, mask=None):
         b, n, _, h = *x.shape, self.heads
         qkv = self.to_qkv(x).chunk(3, dim=-1)
-        q, k, v = map(lambda t: rearrange(t, 'b n (h d) -> b h n d', h=h), qkv)
-        dots = torch.einsum('bhid,bhjd->bhij', q, k) * self.scale
+        q, k, v = map(lambda t: rearrange(t, "b n (h d) -> b h n d", h=h), qkv)
+        dots = torch.einsum("bhid,bhjd->bhij", q, k) * self.scale
         attn = dots.softmax(dim=-1)
-        out = torch.einsum('bhij,bhjd->bhid', attn, v)
-        out = rearrange(out, 'b h n d -> b n (h d)')
+        out = torch.einsum("bhij,bhjd->bhid", attn, v)
+        out = rearrange(out, "b h n d -> b n (h d)")
         return self.to_out(out)
 
 
@@ -139,10 +150,23 @@ class Transformer(nn.Module):
         super().__init__()
         self.layers = nn.ModuleList([])
         for _ in range(depth):
-            self.layers.append(nn.ModuleList([
-                Residual(PreNorm(dim, Attention(dim, heads=heads, dim_head=dim_head, dropout=dropout))),
-                Residual(PreNorm(dim, FeedForward(dim, mlp_dim, dropout=dropout)))
-            ]))
+            self.layers.append(
+                nn.ModuleList(
+                    [
+                        Residual(
+                            PreNorm(
+                                dim,
+                                Attention(
+                                    dim, heads=heads, dim_head=dim_head, dropout=dropout
+                                ),
+                            )
+                        ),
+                        Residual(
+                            PreNorm(dim, FeedForward(dim, mlp_dim, dropout=dropout))
+                        ),
+                    ]
+                )
+            )
 
     def forward(self, x, mask=None):
         for attn, ff in self.layers:
@@ -156,12 +180,27 @@ class TransformerDecoder(nn.Module):
         super().__init__()
         self.layers = nn.ModuleList([])
         for _ in range(depth):
-            self.layers.append(nn.ModuleList([
-                Residual2(PreNorm2(dim, Cross_Attention(dim, heads=heads,
-                                                         dim_head=dim_head, dropout=dropout,
-                                                         softmax=softmax))),
-                Residual(PreNorm(dim, FeedForward(dim, mlp_dim, dropout=dropout)))
-            ]))
+            self.layers.append(
+                nn.ModuleList(
+                    [
+                        Residual2(
+                            PreNorm2(
+                                dim,
+                                Cross_Attention(
+                                    dim,
+                                    heads=heads,
+                                    dim_head=dim_head,
+                                    dropout=dropout,
+                                    softmax=softmax,
+                                ),
+                            )
+                        ),
+                        Residual(
+                            PreNorm(dim, FeedForward(dim, mlp_dim, dropout=dropout))
+                        ),
+                    ]
+                )
+            )
 
     def forward(self, x, m, mask=None):
         for attn, ff in self.layers:
@@ -178,21 +217,21 @@ class ResNetBackbone(nn.Module):
     in torchvision, so the original code effectively used stride=1 without actual dilation).
     """
 
-    def __init__(self, backbone='resnet18', resnet_stages_num=4, pretrained=True):
+    def __init__(self, backbone="resnet18", resnet_stages_num=4, pretrained=True):
         super().__init__()
         expand = 1
-        if backbone == 'resnet18':
+        if backbone == "resnet18":
             weights = tv_models.ResNet18_Weights.DEFAULT if pretrained else None
             self.resnet = tv_models.resnet18(weights=weights)
-        elif backbone == 'resnet34':
+        elif backbone == "resnet34":
             weights = tv_models.ResNet34_Weights.DEFAULT if pretrained else None
             self.resnet = tv_models.resnet34(weights=weights)
-        elif backbone == 'resnet50':
+        elif backbone == "resnet50":
             weights = tv_models.ResNet50_Weights.DEFAULT if pretrained else None
             self.resnet = tv_models.resnet50(weights=weights)
             expand = 4
         else:
-            raise NotImplementedError(f'Unknown backbone: {backbone}')
+            raise NotImplementedError(f"Unknown backbone: {backbone}")
 
         self._modify_layer_strides()
 
@@ -207,7 +246,7 @@ class ResNetBackbone(nn.Module):
 
         self.relu = nn.ReLU()
         self.upsamplex2 = nn.Upsample(scale_factor=2)
-        self.upsamplex4 = nn.Upsample(scale_factor=4, mode='bilinear')
+        self.upsamplex4 = nn.Upsample(scale_factor=4, mode="bilinear")
         self.resnet_stages_num = resnet_stages_num
         self.if_upsample_2x = True
 
@@ -227,14 +266,14 @@ class ResNetBackbone(nn.Module):
 
         This keeps spatial resolution at 1/8 for layer3 output instead of 1/16.
         """
-        for layer_name in ['layer3', 'layer4']:
+        for layer_name in ["layer3", "layer4"]:
             layer = getattr(self.resnet, layer_name, None)
             if layer is None:
                 continue
             block = layer[0]
-            if hasattr(block, 'conv1'):
+            if hasattr(block, "conv1"):
                 block.conv1.stride = (1, 1)
-            if hasattr(block, 'downsample'):
+            if hasattr(block, "downsample"):
                 ds = block.downsample
                 if ds is not None and len(ds) > 0 and isinstance(ds[0], nn.Conv2d):
                     ds[0].stride = (1, 1)
@@ -268,19 +307,37 @@ class BASE_Transformer(ResNetBackbone):
     """BIT-CD model: ResNet backbone + BIT (tokenizer + transformer encoder/decoder)
     + bitemporal feature differencing + small CNN classifier."""
 
-    def __init__(self, input_nc=3, output_nc=2, with_pos='learned', resnet_stages_num=4,
-                 token_len=4, token_trans=True,
-                 enc_depth=1, dec_depth=1,
-                 dim_head=64, decoder_dim_head=64,
-                 tokenizer=True, if_upsample_2x=True,
-                 pool_mode='max', pool_size=2,
-                 backbone='resnet18',
-                 decoder_softmax=True, with_decoder_pos=None,
-                 with_decoder=True, pretrained=True):
-        super().__init__(backbone=backbone, resnet_stages_num=resnet_stages_num,
-                         pretrained=pretrained)
+    def __init__(
+        self,
+        input_nc=3,
+        output_nc=2,
+        with_pos="learned",
+        resnet_stages_num=4,
+        token_len=4,
+        token_trans=True,
+        enc_depth=1,
+        dec_depth=1,
+        dim_head=64,
+        decoder_dim_head=64,
+        tokenizer=True,
+        if_upsample_2x=True,
+        pool_mode="max",
+        pool_size=2,
+        backbone="resnet18",
+        decoder_softmax=True,
+        with_decoder_pos=None,
+        with_decoder=True,
+        pretrained=True,
+    ):
+        super().__init__(
+            backbone=backbone,
+            resnet_stages_num=resnet_stages_num,
+            pretrained=pretrained,
+        )
         self.token_len = token_len
-        self.conv_a = nn.Conv2d(32, self.token_len, kernel_size=1, padding=0, bias=False)
+        self.conv_a = nn.Conv2d(
+            32, self.token_len, kernel_size=1, padding=0, bias=False
+        )
         self.tokenizer = tokenizer
         if not self.tokenizer:
             self.pooling_size = pool_size
@@ -293,25 +350,37 @@ class BASE_Transformer(ResNetBackbone):
         mlp_dim = 2 * dim
 
         self.with_pos = with_pos
-        if with_pos == 'learned':
+        if with_pos == "learned":
             self.pos_embedding = nn.Parameter(torch.randn(1, self.token_len * 2, 32))
 
         decoder_pos_size = 256 // 4
         self.with_decoder_pos = with_decoder_pos
-        if self.with_decoder_pos == 'learned':
+        if self.with_decoder_pos == "learned":
             self.pos_embedding_decoder = nn.Parameter(
-                torch.randn(1, 32, decoder_pos_size, decoder_pos_size))
+                torch.randn(1, 32, decoder_pos_size, decoder_pos_size)
+            )
 
         self.enc_depth = enc_depth
         self.dec_depth = dec_depth
         self.dim_head = dim_head
         self.decoder_dim_head = decoder_dim_head
-        self.transformer = Transformer(dim=dim, depth=self.enc_depth, heads=8,
-                                       dim_head=self.dim_head, mlp_dim=mlp_dim, dropout=0)
+        self.transformer = Transformer(
+            dim=dim,
+            depth=self.enc_depth,
+            heads=8,
+            dim_head=self.dim_head,
+            mlp_dim=mlp_dim,
+            dropout=0,
+        )
         self.transformer_decoder = TransformerDecoder(
-            dim=dim, depth=self.dec_depth, heads=8,
-            dim_head=self.decoder_dim_head, mlp_dim=mlp_dim, dropout=0,
-            softmax=decoder_softmax)
+            dim=dim,
+            depth=self.dec_depth,
+            heads=8,
+            dim_head=self.decoder_dim_head,
+            mlp_dim=mlp_dim,
+            dropout=0,
+            softmax=decoder_softmax,
+        )
 
         self.classifier = TwoLayerConv2d(in_channels=32, out_channels=output_nc)
         self.output_sigmoid = False
@@ -323,15 +392,15 @@ class BASE_Transformer(ResNetBackbone):
         spatial_attention = spatial_attention.view([b, self.token_len, -1]).contiguous()
         spatial_attention = torch.softmax(spatial_attention, dim=-1)
         x = x.view([b, c, -1]).contiguous()
-        tokens = torch.einsum('bln,bcn->blc', spatial_attention, x)
+        tokens = torch.einsum("bln,bcn->blc", spatial_attention, x)
         return tokens
 
     def _forward_reshape_tokens(self, x):
-        if self.pool_mode == 'max':
+        if self.pool_mode == "max":
             x = F.adaptive_max_pool2d(x, [self.pooling_size, self.pooling_size])
-        elif self.pool_mode == 'ave':
+        elif self.pool_mode == "ave":
             x = F.adaptive_avg_pool2d(x, [self.pooling_size, self.pooling_size])
-        tokens = rearrange(x, 'b c h w -> b (h w) c')
+        tokens = rearrange(x, "b c h w -> b (h w) c")
         return tokens
 
     def _forward_transformer(self, x):
@@ -342,18 +411,18 @@ class BASE_Transformer(ResNetBackbone):
 
     def _forward_transformer_decoder(self, x, m):
         b, c, h, w = x.shape
-        if self.with_decoder_pos == 'learned':
+        if self.with_decoder_pos == "learned":
             x = x + self.pos_embedding_decoder
-        x = rearrange(x, 'b c h w -> b (h w) c')
+        x = rearrange(x, "b c h w -> b (h w) c")
         x = self.transformer_decoder(x, m)
-        x = rearrange(x, 'b (h w) c -> b c h w', h=h)
+        x = rearrange(x, "b (h w) c -> b c h w", h=h)
         return x
 
     def _forward_simple_decoder(self, x, m):
         b, c, h, w = x.shape
         b, l, c = m.shape
         m = m.expand([h, w, b, l, c])
-        m = rearrange(m, 'h w b l c -> l b c h w')
+        m = rearrange(m, "h w b l c -> l b c h w")
         m = m.sum(0)
         x = x + m
         return x
@@ -395,36 +464,40 @@ class BASE_Transformer(ResNetBackbone):
         return x
 
 
-def init_weights(net, init_type='normal', init_gain=0.02):
+def init_weights(net, init_type="normal", init_gain=0.02):
     """Initialize only the newly-added layers, preserving pretrained backbone.
 
     The ``self.resnet`` submodule (ImageNet-pretrained backbone) is explicitly
     skipped so that ``--pretrained True`` actually takes effect.
     """
+
     def init_func(m):
         classname = m.__class__.__name__
-        if hasattr(m, 'weight') and (classname.find('Conv') != -1 or classname.find('Linear') != -1):
-            if init_type == 'normal':
+        if hasattr(m, "weight") and (
+            classname.find("Conv") != -1 or classname.find("Linear") != -1
+        ):
+            if init_type == "normal":
                 init.normal_(m.weight.data, 0.0, init_gain)
-            elif init_type == 'kaiming':
-                init.kaiming_normal_(m.weight.data, a=0, mode='fan_in')
-            elif init_type == 'xavier':
+            elif init_type == "kaiming":
+                init.kaiming_normal_(m.weight.data, a=0, mode="fan_in")
+            elif init_type == "xavier":
                 init.xavier_normal_(m.weight.data, gain=init_gain)
-            if hasattr(m, 'bias') and m.bias is not None:
+            if hasattr(m, "bias") and m.bias is not None:
                 init.constant_(m.bias.data, 0.0)
-        elif classname.find('BatchNorm2d') != -1:
+        elif classname.find("BatchNorm2d") != -1:
             init.normal_(m.weight.data, 1.0, init_gain)
             init.constant_(m.bias.data, 0.0)
 
     # Apply init only to non-backbone modules; keep pretrained ResNet intact.
     for name, module in net.named_children():
-        if name == 'resnet':
+        if name == "resnet":
             continue
         module.apply(init_func)
 
 
-def build_bit_cd_model(net_name='base_transformer_pos_s4_dd8', num_classes=2,
-                       pretrained=True):
+def build_bit_cd_model(
+    net_name="base_transformer_pos_s4_dd8", num_classes=2, pretrained=True
+):
     """Build a BIT-CD model.
 
     Args:
@@ -439,25 +512,48 @@ def build_bit_cd_model(net_name='base_transformer_pos_s4_dd8', num_classes=2,
     Teacher/prior distillation is deliberately NOT configured here — the
     projector lives in losses.PriorDistiller, wired via utils.distillation.
     """
-    if net_name == 'base_resnet18':
+    if net_name == "base_resnet18":
         net = BASE_Transformer(
-            input_nc=3, output_nc=num_classes, resnet_stages_num=4,
-            with_pos=None, pretrained=pretrained)
-    elif net_name == 'base_transformer_pos_s4':
+            input_nc=3,
+            output_nc=num_classes,
+            resnet_stages_num=4,
+            with_pos=None,
+            pretrained=pretrained,
+        )
+    elif net_name == "base_transformer_pos_s4":
         net = BASE_Transformer(
-            input_nc=3, output_nc=num_classes, token_len=4, resnet_stages_num=4,
-            with_pos='learned', pretrained=pretrained)
-    elif net_name == 'base_transformer_pos_s4_dd8':
+            input_nc=3,
+            output_nc=num_classes,
+            token_len=4,
+            resnet_stages_num=4,
+            with_pos="learned",
+            pretrained=pretrained,
+        )
+    elif net_name == "base_transformer_pos_s4_dd8":
         net = BASE_Transformer(
-            input_nc=3, output_nc=num_classes, token_len=4, resnet_stages_num=4,
-            with_pos='learned', enc_depth=1, dec_depth=8, pretrained=pretrained)
-    elif net_name == 'base_transformer_pos_s4_dd8_dedim8':
+            input_nc=3,
+            output_nc=num_classes,
+            token_len=4,
+            resnet_stages_num=4,
+            with_pos="learned",
+            enc_depth=1,
+            dec_depth=8,
+            pretrained=pretrained,
+        )
+    elif net_name == "base_transformer_pos_s4_dd8_dedim8":
         net = BASE_Transformer(
-            input_nc=3, output_nc=num_classes, token_len=4, resnet_stages_num=4,
-            with_pos='learned', enc_depth=1, dec_depth=8, decoder_dim_head=8,
-            pretrained=pretrained)
+            input_nc=3,
+            output_nc=num_classes,
+            token_len=4,
+            resnet_stages_num=4,
+            with_pos="learned",
+            enc_depth=1,
+            dec_depth=8,
+            decoder_dim_head=8,
+            pretrained=pretrained,
+        )
     else:
-        raise NotImplementedError(f'Unknown model: {net_name}')
+        raise NotImplementedError(f"Unknown model: {net_name}")
 
     init_weights(net)
     return net

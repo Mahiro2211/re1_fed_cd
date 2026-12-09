@@ -5,10 +5,14 @@ import torch.nn as nn
 class Conv313Relu(nn.Module):
     def __init__(self, in_channels, out_channels, stride=1, downsample=None):
         super(Conv313Relu, self).__init__()
-        self.conv1 = nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False)
+        self.conv1 = nn.Conv2d(
+            in_channels, out_channels, kernel_size=1, stride=stride, bias=False
+        )
         self.bn1 = nn.BatchNorm2d(out_channels)
         self.relu = nn.ReLU(inplace=True)
-        self.conv2 = nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1, bias=False)
+        self.conv2 = nn.Conv2d(
+            out_channels, out_channels, kernel_size=3, stride=1, padding=1, bias=False
+        )
         self.bn2 = nn.BatchNorm2d(out_channels)
         self.downsample = downsample
 
@@ -25,10 +29,18 @@ class Conv313Relu(nn.Module):
 class Conv3Relu(nn.Module):
     def __init__(self, in_ch, out_ch, stride=1):
         super(Conv3Relu, self).__init__()
-        self.extract = nn.Sequential(nn.Conv2d(in_ch, out_ch, (3, 3), padding=(1, 1),
-                                               stride=(stride, stride), bias=False),
-                                     nn.BatchNorm2d(out_ch),
-                                     nn.ReLU(inplace=True))
+        self.extract = nn.Sequential(
+            nn.Conv2d(
+                in_ch,
+                out_ch,
+                (3, 3),
+                padding=(1, 1),
+                stride=(stride, stride),
+                bias=False,
+            ),
+            nn.BatchNorm2d(out_ch),
+            nn.ReLU(inplace=True),
+        )
 
     def forward(self, x):
         x = self.extract(x)
@@ -36,8 +48,6 @@ class Conv3Relu(nn.Module):
 
 
 class BottleneckConvRelu(nn.Module):
-    
-
     def __init__(self, in_ch, out_ch, ratio=4):
         super().__init__()
         if ratio <= 0:
@@ -62,10 +72,18 @@ class BottleneckConvRelu(nn.Module):
 class Conv5Relu(nn.Module):
     def __init__(self, in_ch, out_ch, stride=1):
         super(Conv5Relu, self).__init__()
-        self.extract = nn.Sequential(nn.Conv2d(in_ch, out_ch, (5, 5), padding=(2, 2),
-                                               stride=(stride, stride), bias=False),
-                                     nn.BatchNorm2d(out_ch),
-                                     nn.ReLU(inplace=True))
+        self.extract = nn.Sequential(
+            nn.Conv2d(
+                in_ch,
+                out_ch,
+                (5, 5),
+                padding=(2, 2),
+                stride=(stride, stride),
+                bias=False,
+            ),
+            nn.BatchNorm2d(out_ch),
+            nn.ReLU(inplace=True),
+        )
 
     def forward(self, x):
         x = self.extract(x)
@@ -73,13 +91,13 @@ class Conv5Relu(nn.Module):
 
 
 class Conv1Relu(nn.Module):
-    
-
     def __init__(self, in_ch, out_ch):
         super(Conv1Relu, self).__init__()
-        self.extract = nn.Sequential(nn.Conv2d(in_ch, out_ch, (1, 1), bias=False),
-                                     nn.BatchNorm2d(out_ch),
-                                     nn.ReLU(inplace=True))
+        self.extract = nn.Sequential(
+            nn.Conv2d(in_ch, out_ch, (1, 1), bias=False),
+            nn.BatchNorm2d(out_ch),
+            nn.ReLU(inplace=True),
+        )
 
     def forward(self, x):
         x = self.extract(x)
@@ -91,18 +109,34 @@ class BasicBlock(nn.Module):
         super(BasicBlock, self).__init__()
         self.relu = nn.ReLU(inplace=True)
         self.block = nn.Sequential(
-            nn.Conv2d(in_channels, out_channels, (3, 3), (stride, stride), padding=(1, 1), bias=False),
+            nn.Conv2d(
+                in_channels,
+                out_channels,
+                (3, 3),
+                (stride, stride),
+                padding=(1, 1),
+                bias=False,
+            ),
             nn.BatchNorm2d(out_channels),
             nn.ReLU(inplace=True),
-            nn.Conv2d(out_channels, out_channels, (3, 3), (1, 1), padding=(1, 1), bias=False),
-            nn.BatchNorm2d(out_channels)
+            nn.Conv2d(
+                out_channels, out_channels, (3, 3), (1, 1), padding=(1, 1), bias=False
+            ),
+            nn.BatchNorm2d(out_channels),
         )
         self.downsample = None
         if stride == 2:
             self.downsample = nn.Sequential(
-                nn.Conv2d(in_channels, out_channels, (3, 3), (stride, stride), padding=(1, 1), bias=False),
+                nn.Conv2d(
+                    in_channels,
+                    out_channels,
+                    (3, 3),
+                    (stride, stride),
+                    padding=(1, 1),
+                    bias=False,
+                ),
                 nn.BatchNorm2d(out_channels),
-                nn.ReLU(inplace=True)
+                nn.ReLU(inplace=True),
             )
 
     def forward(self, x):
@@ -127,15 +161,31 @@ class ChannelChecker(nn.Module):
         channels4 = f4.size(1)
 
         self.conv1 = Conv1Relu(channels1, inplanes) if (channels1 != inplanes) else None
-        self.conv2 = Conv1Relu(channels2, inplanes*2) if (channels2 != inplanes*2) else None
-        self.conv3 = Conv1Relu(channels3, inplanes*4) if (channels3 != inplanes*4) else None
-        self.conv4 = Conv1Relu(channels4, inplanes*8) if (channels4 != inplanes*8) else None
+        self.conv2 = (
+            Conv1Relu(channels2, inplanes * 2) if (channels2 != inplanes * 2) else None
+        )
+        self.conv3 = (
+            Conv1Relu(channels3, inplanes * 4) if (channels3 != inplanes * 4) else None
+        )
+        self.conv4 = (
+            Conv1Relu(channels4, inplanes * 8) if (channels4 != inplanes * 8) else None
+        )
 
-        if (channels1 != inplanes) or (channels2 != inplanes*2) or \
-                (channels3 != inplanes*4) or (channels4 != inplanes*8):
-            print("\n*** Please note that the channel of features from backbone was automatically modified ***")
-            print("*** {} -->--> {} ***".format([channels1, channels2, channels3, channels4],
-                                                [inplanes*1, inplanes*2, inplanes*4, inplanes*8]))
+        if (
+            (channels1 != inplanes)
+            or (channels2 != inplanes * 2)
+            or (channels3 != inplanes * 4)
+            or (channels4 != inplanes * 8)
+        ):
+            print(
+                "\n*** Please note that the channel of features from backbone was automatically modified ***"
+            )
+            print(
+                "*** {} -->--> {} ***".format(
+                    [channels1, channels2, channels3, channels4],
+                    [inplanes * 1, inplanes * 2, inplanes * 4, inplanes * 8],
+                )
+            )
 
     def forward(self, f1, f2, f3, f4):
         f1 = self.conv1(f1) if (self.conv1 is not None) else f1
