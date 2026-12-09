@@ -9,3 +9,6 @@ seaborn==0.13.2
 # torch==2.15.0
 # torchvision==0.29.2
 tqdm==4.70.0
+timm
+PyWavelets
+dropblocks
